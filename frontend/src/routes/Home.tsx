@@ -517,9 +517,7 @@ export function Home() {
           refreshing={pull.refreshing}
           dragging={pull.dragging}
         />
-        {/* Mobile: clearance for the floating action bar, inside the painted column
-            so the gutter colour doesn't show as a band under the last row. */}
-        <div className={`${LIST_COLUMN} ${PAGE} ${!isWide ? 'pb-28' : ''}`}>
+        <div className={`${LIST_COLUMN} ${PAGE}`}>
           {error && <p className="px-4 py-2 text-sm text-danger">Couldn’t refresh: {error}</p>}
 
           {loading ? (
@@ -584,42 +582,78 @@ export function Home() {
   );
 
   return (
-    <div className={`h-full ${splitMode ? GUTTER : ''}`}>
-      {splitMode ? (
-        <div
-          className={`${SPLIT_FRAME} flex h-full bg-bg ${
-            prefs.readingPane === 'right' ? 'flex-row' : 'flex-col'
-          } min-[120rem]:border-x min-[120rem]:border-border`}
-        >
+    <div className={`flex h-full flex-col ${splitMode ? GUTTER : ''}`}>
+      <div className="min-h-0 flex-1">
+        {splitMode ? (
           <div
-            className={
-              prefs.readingPane === 'right'
-                ? 'w-[22rem] shrink-0 border-r border-border lg:w-[26rem]'
-                : 'h-1/2 shrink-0 border-b border-border'
-            }
+            className={`${SPLIT_FRAME} flex h-full bg-bg ${
+              prefs.readingPane === 'right' ? 'flex-row' : 'flex-col'
+            } min-[120rem]:border-x min-[120rem]:border-border`}
           >
-            {listPane}
+            <div
+              className={
+                prefs.readingPane === 'right'
+                  ? 'w-[22rem] shrink-0 border-r border-border lg:w-[26rem]'
+                  : 'h-1/2 shrink-0 border-b border-border'
+              }
+            >
+              {listPane}
+            </div>
+            <div className="min-h-0 min-w-0 flex-1">
+              {selectedId ? (
+                <Suspense
+                  fallback={
+                    <div className="flex h-full items-center justify-center">
+                      <Spinner />
+                    </div>
+                  }
+                >
+                  <ReaderView id={selectedId} onClose={closeReader} embedded />
+                </Suspense>
+              ) : (
+                <div className="flex h-full items-center justify-center px-6 text-center text-sm text-faint">
+                  Select a message to read it here.
+                </div>
+              )}
+            </div>
           </div>
-          <div className="min-h-0 min-w-0 flex-1">
-            {selectedId ? (
-              <Suspense
-                fallback={
-                  <div className="flex h-full items-center justify-center">
-                    <Spinner />
-                  </div>
-                }
-              >
-                <ReaderView id={selectedId} onClose={closeReader} embedded />
-              </Suspense>
-            ) : (
-              <div className="flex h-full items-center justify-center px-6 text-center text-sm text-faint">
-                Select a message to read it here.
-              </div>
-            )}
-          </div>
-        </div>
-      ) : (
-        listPane
+        ) : (
+          listPane
+        )}
+      </div>
+
+      {/* Mobile bottom bar: Folders, Search, Compose within thumb reach. It sits in the
+          layout (not fixed over the list) so mail never scrolls underneath it. The app
+          shell already ends above Android's navigation area; the bar pulls its surface
+          down into that inset and pads it back, so its colour reaches the screen edge. */}
+      {!isWide && !selectionMode && (
+        <nav className="safe-bottom mb-[calc(-1*var(--app-safe-area-bottom))] flex shrink-0 items-stretch bg-surface">
+          <button
+            onClick={() => setDrawerOpen(true)}
+            className="flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-muted transition-colors active:bg-surface-3 active:text-fg"
+            aria-label="Folders"
+          >
+            <MenuIcon />
+            <span className="text-xs">Folders</span>
+          </button>
+          <Link
+            to={searchHref}
+            className="flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-muted transition-colors active:bg-surface-3 active:text-fg"
+            aria-label="Search"
+          >
+            <SearchIcon />
+            <span className="text-xs">Search</span>
+          </Link>
+          <Link
+            to="/compose"
+            state={{ fresh: true }}
+            className="flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-accent transition-colors active:bg-surface-3"
+            aria-label="Compose"
+          >
+            <PencilIcon />
+            <span className="text-xs font-medium">Compose</span>
+          </Link>
+        </nav>
       )}
 
       {/* Wide screens keep the floating compose button; on mobile compose moves into
@@ -636,45 +670,6 @@ export function Home() {
         >
           <PencilIcon />
         </Link>
-      )}
-
-      {/* Mobile action bar: a floating toolbar in thumb reach. These are actions, not
-          destinations, so nothing reads as "selected" — Folders and Search are quiet
-          icon buttons and Compose is the one emphasised (primary-container) action. */}
-      {!isWide && !selectionMode && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(0.75rem+var(--app-safe-area-bottom))] z-20 flex justify-center px-3">
-          <div
-            role="toolbar"
-            aria-label="Mailbox actions"
-            className="pointer-events-auto flex items-center gap-1 rounded-[28px] bg-surface-2 p-2 shadow-lg shadow-black/30"
-          >
-            <button
-              onClick={() => setDrawerOpen(true)}
-              className="flex h-14 w-16 flex-col items-center justify-center gap-0.5 rounded-2xl text-muted transition-colors active:bg-fg/10 active:text-fg"
-              aria-label="Folders"
-            >
-              <MenuIcon />
-              <span className="text-xs">Folders</span>
-            </button>
-            <Link
-              to={searchHref}
-              className="flex h-14 w-16 flex-col items-center justify-center gap-0.5 rounded-2xl text-muted transition-colors active:bg-fg/10 active:text-fg"
-              aria-label="Search"
-            >
-              <SearchIcon />
-              <span className="text-xs">Search</span>
-            </Link>
-            <Link
-              to="/compose"
-              state={{ fresh: true }}
-              className="ml-2 flex h-14 items-center gap-2 rounded-2xl bg-primary-container pl-4 pr-5 font-medium text-on-primary-container transition active:scale-95"
-              aria-label="Compose"
-            >
-              <PencilIcon />
-              <span className="text-[15px]">Compose</span>
-            </Link>
-          </div>
-        </div>
       )}
 
       <FolderDrawer

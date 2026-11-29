@@ -86,7 +86,7 @@ describe('buildMailSrcDoc', () => {
 
   test('light vs dark pick different base colours', () => {
     expect(buildMailSrcDoc('', true, 'light')).toContain('#ffffff');
-    expect(buildMailSrcDoc('', true, 'dark')).toContain('#1d1b21');
+    expect(buildMailSrcDoc('', true, 'dark')).toContain('#18181c');
   });
 
   test('in dark mode, an email with its own text colours renders on a light sheet', () => {
@@ -95,12 +95,12 @@ describe('buildMailSrcDoc', () => {
     const doc = buildMailSrcDoc('<p style="color:#888">grey note</p>', true, 'dark');
     expect(doc).toContain('#ffffff');
     expect(doc).toContain('color-scheme: light');
-    expect(doc).not.toContain('#1d1b21');
+    expect(doc).not.toContain('#18181c');
   });
 
   test('in dark mode, a plaintext-ish email keeps the dark treatment', () => {
     const doc = buildMailSrcDoc('<p>just words, no styling</p>', true, 'dark');
-    expect(doc).toContain('#1d1b21');
+    expect(doc).toContain('#18181c');
     expect(doc).toContain('color-scheme: dark');
   });
 

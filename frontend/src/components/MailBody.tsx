@@ -132,7 +132,7 @@ export function pickMailColors(html: string, theme: ResolvedTheme) {
     theme === 'light' || declaresOwnBackground(html) || declaresOwnTextColor(html);
   return renderLight
     ? { scheme: 'light' as const, pageBg: '#ffffff', pageFg: '#18181f', linkFg: '#4a48d0' }
-    : { scheme: 'dark' as const, pageBg: '#1d1b21', pageFg: '#ece6f0', linkFg: '#8b8aff' };
+    : { scheme: 'dark' as const, pageBg: '#18181c', pageFg: '#eaeaec', linkFg: '#8b8aff' };
 }
 
 /**

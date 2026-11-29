@@ -16,6 +16,7 @@ import {
   DraftIcon,
   FolderIcon,
   InboxIcon,
+  LockIcon,
   SendIcon,
   SettingsIcon,
   SparklesIcon,
@@ -77,7 +78,7 @@ function iconForFolder(f: FolderDto): ComponentType<SVGProps<SVGSVGElement>> {
  * navigation drawer item). The active one fills with the tonal container. */
 const ITEM =
   'mx-3 flex h-12 items-center gap-3 rounded-full px-4 text-left text-[15px] transition-colors';
-const ITEM_IDLE = 'text-fg active:bg-fg/10';
+const ITEM_IDLE = 'text-fg active:bg-surface-3';
 const ITEM_ACTIVE = 'bg-tonal font-medium text-on-tonal';
 
 /** A single folder/label row. Every row in a group shares one indent: the group
@@ -145,23 +146,23 @@ function AccountFolders({
   const rest = sorted.filter((f) => f.role !== 'inbox');
 
   return (
-    <div className="mb-4">
+    <div className="relative py-1 before:absolute before:inset-x-7 before:top-0 before:h-px before:bg-border first:before:hidden">
       <button
         onClick={onToggleCollapse}
         aria-expanded={!collapsed}
-        className="mx-3 mb-1 flex w-[calc(100%-1.5rem)] items-center gap-1.5 rounded-full px-3 py-1.5 text-left text-sm font-medium text-muted active:bg-fg/10"
+        className="mx-3 flex h-10 w-[calc(100%-1.5rem)] items-center gap-2 rounded-full px-4 text-left text-sm font-medium text-muted active:bg-surface-3"
       >
         <ChevronDownIcon
           className={`size-3.5 shrink-0 transition-transform ${collapsed ? '-rotate-90' : ''}`}
         />
-        {/* Same hue and tonal chip as this account's label on inbox rows (both keyed
-            off the address), so the two read as one colour system. */}
+        {/* Same hue as this account's label on inbox rows (both keyed off the
+            address), so the two read as one colour system. */}
         <span
-          className="tonal-chip truncate rounded-full px-2 py-0.5 text-xs font-medium"
+          className="tonal-dot size-2 shrink-0 rounded-full"
           style={tonalHue(avatarHue(account.email))}
-        >
-          {account.displayName || account.email}
-        </span>
+          aria-hidden="true"
+        />
+        <span className="truncate">{account.email}</span>
       </button>
       <ul>
         {inbox.map((f) => (
@@ -214,11 +215,11 @@ function UnifiedFolders({
     unifiedFolderFor('trash'),
   ];
   return (
-    <div className="mb-4">
+    <div className="relative py-1 before:absolute before:inset-x-7 before:top-0 before:h-px before:bg-border first:before:hidden">
       <button
         onClick={onToggleCollapse}
         aria-expanded={!collapsed}
-        className="mx-3 mb-1 flex w-[calc(100%-1.5rem)] items-center gap-1.5 rounded-full px-3 py-1.5 text-left text-sm font-medium text-muted active:bg-fg/10"
+        className="mx-3 flex h-10 w-[calc(100%-1.5rem)] items-center gap-2 rounded-full px-4 text-left text-sm font-medium text-muted active:bg-surface-3"
       >
         <ChevronDownIcon
           className={`size-3.5 shrink-0 transition-transform ${collapsed ? '-rotate-90' : ''}`}
@@ -372,16 +373,16 @@ export function FolderDrawer({
         onTouchMove={open ? onDrawerMove : undefined}
         onTouchEnd={open ? onDrawerEnd : undefined}
         style={dragStyle}
-        // Only the folder list scrolls; the app links below are pinned and end above
-        // the Android navigation area, so Settings is always reachable.
-        className={`safe-top fixed inset-y-0 left-0 z-30 flex w-72 max-w-[80%] flex-col overflow-hidden rounded-r-[28px] bg-surface transition-transform duration-200 ${
+        // Folders and the app links scroll together, so any number of accounts fits;
+        // a trailing spacer (below) clears the Android navigation area.
+        className={`safe-top fixed inset-y-0 left-0 z-30 flex w-72 max-w-[80%] flex-col overflow-y-auto overscroll-contain rounded-r-[28px] bg-surface no-scrollbar transition-transform duration-200 ${
           open ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="px-7 py-4">
+        <div className="px-7 pb-1 pt-3">
           <h2 className="text-lg font-semibold tracking-tight">maily</h2>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain no-scrollbar">
+        <div>
           {/* Cross-account merged views; only meaningful with more than one account. */}
           {accounts.length > 1 && (
             <UnifiedFolders
@@ -410,8 +411,7 @@ export function FolderDrawer({
             />
           ))}
         </div>
-        <div className="shrink-0 pt-2 pb-[calc(0.75rem+var(--app-safe-area-bottom))]">
-          <div className="mx-7 mb-2 h-px bg-border" />
+        <div className="relative py-1 before:absolute before:inset-x-7 before:top-0 before:h-px before:bg-border">
           <Link to="/contacts" onClick={onClose} className={`${ITEM} ${ITEM_IDLE}`}>
             <UsersIcon className="size-5 opacity-70" />
             Contacts
@@ -432,9 +432,13 @@ export function FolderDrawer({
             onClick={logout}
             className={`${ITEM} w-[calc(100%-1.5rem)] text-danger active:bg-danger/10`}
           >
+            <LockIcon className="size-5 opacity-70" />
             Lock
           </button>
         </div>
+        {/* A real element rather than padding: block-end padding on a scrolling flex
+            column is not reliably part of the scroll range in every WebView. */}
+        <div className="h-[calc(0.75rem+var(--app-safe-area-bottom))] shrink-0" aria-hidden />
       </aside>
     </>
   );

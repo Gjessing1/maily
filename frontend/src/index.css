@@ -5,29 +5,27 @@
  * components compose these via Tailwind utilities.
  */
 @theme {
-  /* Dark palette: a near-black with a faint purple-grey undertone (Material 3's
-     neutral surface family), stepped up in tone for raised surfaces so depth reads
-     from colour rather than from borders. */
-  --color-bg: #141218;
+  /* Dark palette: neutral near-black. Raised surfaces step up in tone (surface →
+     surface-2 → surface-3) so depth reads from colour rather than borders. Purple is
+     reserved for the accent: unread, Compose, active controls, the selected item. */
+  --color-bg: #101014;
   /* Margins around a centred content column on a wide window: a shade off --color-bg
      so the column reads as a page without adding chrome. */
-  --color-gutter: #0f0d13;
-  --color-surface: #1d1b21;
-  --color-surface-2: #2b2931;
-  --color-border: #2c2a32;
-  --color-fg: #ece6f0;
-  --color-muted: #bdb7c5;
-  --color-faint: #8d8896;
-  --color-accent: #6d6bff;
-  --color-accent-soft: #2a295a;
-  --color-unread: #6d6bff;
+  --color-gutter: #0b0b0e;
+  --color-surface: #18181c;
+  --color-surface-2: #202024;
+  --color-surface-3: #29292e;
+  --color-border: #29292e;
+  --color-fg: #eaeaec;
+  --color-muted: #a3a3ac;
+  --color-faint: #7c7c86;
+  --color-accent: #8270f2;
+  --color-accent-soft: #2b263d;
+  --color-unread: #8270f2;
   --color-danger: #ff5d6c;
-  /* Tonal selection (drawer indicator, chosen rows): a muted container, not the accent. */
-  --color-tonal: #3b3649;
-  --color-on-tonal: #e9e1f7;
-  /* Primary container: the extended Compose button. */
-  --color-primary-container: #cdc0ff;
-  --color-on-primary-container: #23175c;
+  /* Selected container (drawer indicator): a dim accent tone, not a strong fill. */
+  --color-tonal: #2b263d;
+  --color-on-tonal: #e2dcfa;
 
   --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
 }
@@ -55,6 +53,7 @@
   --color-gutter: #f1f1f5;
   --color-surface: #f5f5f8;
   --color-surface-2: #ececf2;
+  --color-surface-3: #e2e2ea;
   --color-border: #e3e3ea;
   --color-fg: #18181f;
   --color-muted: #56566a;
@@ -63,10 +62,8 @@
   --color-accent-soft: #e6e6ff;
   --color-unread: #5b59e6;
   --color-danger: #dc2f3d;
-  --color-tonal: #e8e0f6;
-  --color-on-tonal: #1e1a2b;
-  --color-primary-container: #e4dcff;
-  --color-on-primary-container: #21125c;
+  --color-tonal: #e8e4fb;
+  --color-on-tonal: #241c4f;
 }
 
 /*
@@ -78,6 +75,10 @@
   background-color: hsl(var(--hue) 26% 30%);
   color: hsl(var(--hue) 70% 88%);
 }
+/* Small solid marker (drawer account headers): the same hue as the account's chip. */
+.tonal-dot {
+  background-color: hsl(var(--hue) 40% 62%);
+}
 .tonal-chip {
   background-color: hsl(var(--hue) 20% 24%);
   color: hsl(var(--hue) 45% 80%);
@@ -85,6 +86,9 @@
 :root[data-theme='light'] .tonal-avatar {
   background-color: hsl(var(--hue) 55% 88%);
   color: hsl(var(--hue) 45% 26%);
+}
+:root[data-theme='light'] .tonal-dot {
+  background-color: hsl(var(--hue) 45% 48%);
 }
 :root[data-theme='light'] .tonal-chip {
   background-color: hsl(var(--hue) 40% 92%);
