@@ -15,7 +15,7 @@ import type {
 } from '@maily/shared';
 import { api } from '../api/client';
 import { useBackHandler } from '../state/backButton';
-import { avatarHue, initials } from '../ui/format';
+import { avatarHue, initials, tonalHue } from '../ui/format';
 import { ConfirmDialog } from './ConfirmDialog';
 import { CloseIcon, PlusIcon, TrashIcon } from '../ui/icons';
 
@@ -264,10 +264,8 @@ export function ContactEditor({
                 <img src={photo} alt="" className="size-24 rounded-full object-cover" />
               ) : (
                 <span
-                  className="flex size-24 items-center justify-center rounded-full text-2xl font-semibold text-white"
-                  style={{
-                    backgroundColor: `hsl(${avatarHue(emails[0] || name || '')} 45% 42%)`,
-                  }}
+                  className="tonal-avatar flex size-24 items-center justify-center rounded-full text-2xl font-semibold"
+                  style={tonalHue(avatarHue(emails[0] || name || ''))}
                 >
                   {initials(name || null, emails[0] || null)}
                 </span>

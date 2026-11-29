@@ -1,4 +1,5 @@
 /** Small presentation helpers shared across list and reader views. */
+import type { CSSProperties } from 'react';
 import { getPrefs, type DateFormat } from '../state/prefs';
 
 const pad = (n: number): string => String(n).padStart(2, '0');
@@ -80,6 +81,11 @@ export function initials(name: string | null, address: string | null): string {
   const parts = src.split(/\s+/).filter(Boolean);
   if (parts.length >= 2) return (parts[0]![0]! + parts[1]![0]!).toUpperCase();
   return src.slice(0, 2).toUpperCase();
+}
+
+/** Inline style for a `.tonal-avatar` / `.tonal-chip` element of the given hue. */
+export function tonalHue(hue: number): CSSProperties {
+  return { '--hue': hue } as CSSProperties;
 }
 
 /** Deterministic accent for an avatar from a string. */

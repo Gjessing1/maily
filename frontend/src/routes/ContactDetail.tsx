@@ -14,7 +14,7 @@ import type {
 import { api } from '../api/client';
 import { invalidateContactLookup } from '../state/contactLookup';
 import { setPref, usePrefs } from '../state/prefs';
-import { avatarHue, fullDate, initials } from '../ui/format';
+import { avatarHue, fullDate, initials, tonalHue } from '../ui/format';
 import { ContactEditor } from '../components/ContactEditor';
 import { MergeContactsDialog } from '../components/MergeContactsDialog';
 import { AttachmentChip } from '../components/AttachmentChip';
@@ -147,10 +147,8 @@ export function ContactDetail() {
                 <img src={card.photo} alt="" className="size-24 rounded-full object-cover" />
               ) : (
                 <span
-                  className="flex size-24 items-center justify-center rounded-full text-2xl font-semibold text-white"
-                  style={{
-                    backgroundColor: `hsl(${avatarHue(card.emails[0] ?? card.name ?? '')} 45% 42%)`,
-                  }}
+                  className="tonal-avatar flex size-24 items-center justify-center rounded-full text-2xl font-semibold"
+                  style={tonalHue(avatarHue(card.emails[0] ?? card.name ?? ''))}
                 >
                   {initials(card.name, card.emails[0] ?? null)}
                 </span>

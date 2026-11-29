@@ -21,7 +21,7 @@ import type {
 } from '@maily/shared';
 import { api, downloadContacts } from '../api/client';
 import { setPref, usePrefs } from '../state/prefs';
-import { avatarHue, initials } from '../ui/format';
+import { avatarHue, initials, tonalHue } from '../ui/format';
 import { ContactEditor } from '../components/ContactEditor';
 import { MergeContactsDialog } from '../components/MergeContactsDialog';
 import { OverflowMenu, type OverflowItem } from '../components/OverflowMenu';
@@ -577,8 +577,8 @@ function BookSection({
                       />
                     ) : (
                       <span
-                        className="flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white"
-                        style={{ backgroundColor: `hsl(${hue} 45% 42%)` }}
+                        className="tonal-avatar flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold"
+                        style={tonalHue(hue)}
                       >
                         {initials(c.name, c.emails[0] ?? null)}
                       </span>

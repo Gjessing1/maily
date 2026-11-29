@@ -10,7 +10,7 @@ import type { EmailAddress, MessageDetailDto } from '@maily/shared';
 import { invalidateContactLookup, lookupContact, useContactLookup } from '../state/contactLookup';
 import { setPref, usePrefs } from '../state/prefs';
 import { ContactEditor } from './ContactEditor';
-import { avatarHue, fullDate, initials } from '../ui/format';
+import { avatarHue, fullDate, initials, tonalHue } from '../ui/format';
 import { isPromptableSender } from '../ui/senderPrompt';
 import { CloseIcon } from '../ui/icons';
 
@@ -86,8 +86,8 @@ export function SenderAvatar({
     <>
       <button
         onClick={openSender}
-        className={`flex shrink-0 items-center justify-center rounded-full font-semibold text-white transition active:scale-95 ${className}`}
-        style={{ backgroundColor: `hsl(${avatarHue(address ?? seed)} 45% 42%)` }}
+        className={`tonal-avatar flex shrink-0 items-center justify-center rounded-full font-semibold transition active:scale-95 ${className}`}
+        style={tonalHue(avatarHue(address ?? seed))}
         aria-label="View or add sender as contact"
       >
         {initials(name, address)}

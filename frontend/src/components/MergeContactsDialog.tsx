@@ -14,7 +14,7 @@ import type { ContactCardDto, ContactDuplicateGroupDto } from '@maily/shared';
 import { api } from '../api/client';
 import { useBackHandler } from '../state/backButton';
 import { invalidateContactLookup } from '../state/contactLookup';
-import { avatarHue, initials } from '../ui/format';
+import { avatarHue, initials, tonalHue } from '../ui/format';
 import { Spinner } from '../ui/Spinner';
 
 /** First non-empty value in card order — the survivor leads, so it wins. */
@@ -156,8 +156,8 @@ export function MergeContactsDialog({
                 className="shrink-0 accent-[var(--color-accent)]"
               />
               <span
-                className="flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white"
-                style={{ backgroundColor: `hsl(${avatarHue(card.emails[0] ?? card.uid)} 45% 42%)` }}
+                className="tonal-avatar flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold"
+                style={tonalHue(avatarHue(card.emails[0] ?? card.uid))}
                 aria-hidden="true"
               >
                 {initials(card.name, card.emails[0] ?? null)}

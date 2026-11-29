@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { MessageDto } from '@maily/shared';
 import type { SwipeAction } from '../state/prefs';
-import { avatarHue, initials, senderName, shortDate } from '../ui/format';
+import { avatarHue, initials, senderName, shortDate, tonalHue } from '../ui/format';
 import { CheckIcon, MailIcon, MailOpenIcon, PaperclipIcon, StarIcon, TrashIcon } from '../ui/icons';
 
 /** Swipe past this many px (on release) commits the action; travel is clamped. */
@@ -233,7 +233,9 @@ export function MessageRow({
           to={to ?? `/m/${message.id}`}
           onClick={onClick}
           onContextMenu={onContextMenu}
-          className={`flex min-w-0 flex-1 items-start gap-3 border-b border-border/60 px-4 py-3 transition-colors active:bg-surface-2 ${
+          // The divider is inset to start under the text column (px-4 + avatar + gap),
+          // so rows read as a list without a full-bleed rule cutting the avatars.
+          className={`relative flex min-w-0 flex-1 items-start gap-3 px-4 py-3 transition-colors after:absolute after:bottom-0 after:left-[4.25rem] after:right-0 after:h-px after:bg-border/70 active:bg-surface-2 ${
             checked ? 'bg-accent-soft' : selected ? 'bg-surface-2' : ''
           }`}
         >
@@ -252,24 +254,24 @@ export function MessageRow({
               role="button"
               aria-label="Select message"
               onClick={onAvatarClick}
-              className="group/avatar relative mt-0.5 flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-sm font-semibold text-white"
-              style={{ backgroundColor: `hsl(${hue} 45% 42%)` }}
+              className="tonal-avatar group/avatar relative mt-0.5 flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-sm font-semibold"
+              style={tonalHue(hue)}
             >
               <span className="transition-opacity group-hover/avatar:opacity-0">
                 {initials(partyName, partyAddress)}
               </span>
               {/* Hover (desktop) reveals a checkbox affordance over the avatar. */}
-              <span className="absolute inset-0 flex items-center justify-center rounded-full bg-black/25 opacity-0 transition-opacity group-hover/avatar:opacity-100">
+              <span className="absolute inset-0 flex items-center justify-center rounded-full bg-black/25 text-white opacity-0 transition-opacity group-hover/avatar:opacity-100">
                 <CheckIcon className="size-5" />
               </span>
             </div>
           )}
 
           <div className="min-w-0 flex-1">
-            <div className="flex items-baseline gap-2">
+            <div className="flex h-6 items-center gap-2">
               {!message.seen && <span className="size-2 shrink-0 rounded-full bg-unread" />}
               <span
-                className={`truncate text-[15px] ${message.seen ? 'text-fg' : 'font-semibold text-fg'}`}
+                className={`truncate text-[15px] leading-6 ${message.seen ? 'text-fg' : 'font-bold text-fg'}`}
               >
                 {name}
               </span>
@@ -340,8 +342,8 @@ export function MessageRow({
                 )}
                 {accountTag && (
                   <span
-                    className="max-w-[28vw] truncate rounded-full px-1.5 py-0.5 text-[10px] font-medium text-white"
-                    style={{ backgroundColor: `hsl(${accountTag.hue} 45% 42%)` }}
+                    className="tonal-chip max-w-[28vw] truncate rounded-full px-1.5 py-px text-[10px] font-medium leading-4"
+                    style={tonalHue(accountTag.hue)}
                     title={accountTag.label}
                   >
                     {accountTag.label}
@@ -354,8 +356,10 @@ export function MessageRow({
             </div>
 
             <div className="flex items-center gap-1.5">
+              {/* One step lighter than the sender: medium when unread (sender is bold),
+                  regular when read. */}
               <span
-                className={`truncate text-sm ${message.seen ? 'text-muted' : 'font-medium text-fg'}`}
+                className={`truncate text-sm leading-5 ${message.seen ? 'text-fg/85' : 'font-medium text-fg'}`}
               >
                 {message.subject || '(no subject)'}
               </span>
@@ -378,7 +382,7 @@ export function MessageRow({
             </div>
 
             {message.snippet && (
-              <p className="mt-0.5 line-clamp-1 text-sm text-faint">{message.snippet}</p>
+              <p className="line-clamp-1 text-sm leading-5 text-muted">{message.snippet}</p>
             )}
           </div>
         </Link>

@@ -71,11 +71,7 @@ function rememberInbox(key: string, position: InboxPosition): void {
 /** Subtle section header dividing the unread/read groups (Gmail-desktop style). */
 function SectionLabel({ children, divider }: { children: string; divider?: boolean }) {
   return (
-    <div
-      className={`px-4 pb-1 pt-3 text-xs font-medium uppercase tracking-wide text-faint ${
-        divider ? 'mt-1 border-t border-border' : ''
-      }`}
-    >
+    <div className={`px-4 pb-1 text-sm font-medium text-muted ${divider ? 'pt-5' : 'pt-3'}`}>
       {children}
     </div>
   );
@@ -427,7 +423,7 @@ export function Home() {
 
   const listPane = (
     <div className={`flex h-full min-h-0 flex-col ${GUTTER}`}>
-      <header className={`${LIST_COLUMN} safe-top sticky top-0 z-10 border-b border-border bg-bg`}>
+      <header className={`${LIST_COLUMN} safe-top sticky top-0 z-10 bg-bg`}>
         {selectionMode ? (
           <div className="flex min-h-14 items-center gap-1 px-2 py-2">
             <button
@@ -507,7 +503,7 @@ export function Home() {
 
       <main
         ref={listRef}
-        className={`flex-1 overflow-y-auto no-scrollbar ${!isWide ? 'pb-16' : ''}`}
+        className="flex-1 overflow-y-auto no-scrollbar"
         onScroll={() => {
           if (openingMessage.current && listRef.current?.scrollTop === 0) return;
           rememberPosition();
@@ -521,7 +517,9 @@ export function Home() {
           refreshing={pull.refreshing}
           dragging={pull.dragging}
         />
-        <div className={`${LIST_COLUMN} ${PAGE}`}>
+        {/* Mobile: clearance for the floating action bar, inside the painted column
+            so the gutter colour doesn't show as a band under the last row. */}
+        <div className={`${LIST_COLUMN} ${PAGE} ${!isWide ? 'pb-28' : ''}`}>
           {error && <p className="px-4 py-2 text-sm text-danger">Couldn’t refresh: {error}</p>}
 
           {loading ? (
@@ -640,35 +638,43 @@ export function Home() {
         </Link>
       )}
 
-      {/* Mobile bottom navigation: primary nav + actions within thumb reach. */}
+      {/* Mobile action bar: a floating toolbar in thumb reach. These are actions, not
+          destinations, so nothing reads as "selected" — Folders and Search are quiet
+          icon buttons and Compose is the one emphasised (primary-container) action. */}
       {!isWide && !selectionMode && (
-        <nav className="safe-bottom fixed inset-x-0 bottom-0 z-20 flex items-stretch justify-around border-t border-border bg-bg/95 backdrop-blur">
-          <button
-            onClick={() => setDrawerOpen(true)}
-            className="flex flex-1 flex-col items-center gap-0.5 py-2 text-faint active:text-fg"
-            aria-label="Folders"
+        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(0.75rem+var(--app-safe-area-bottom))] z-20 flex justify-center px-3">
+          <div
+            role="toolbar"
+            aria-label="Mailbox actions"
+            className="pointer-events-auto flex items-center gap-1 rounded-[28px] bg-surface-2 p-2 shadow-lg shadow-black/30"
           >
-            <MenuIcon />
-            <span className="text-[10px]">Folders</span>
-          </button>
-          <Link
-            to={searchHref}
-            className="flex flex-1 flex-col items-center gap-0.5 py-2 text-faint active:text-fg"
-            aria-label="Search"
-          >
-            <SearchIcon />
-            <span className="text-[10px]">Search</span>
-          </Link>
-          <Link
-            to="/compose"
-            state={{ fresh: true }}
-            className="flex flex-1 flex-col items-center gap-0.5 py-2 text-accent active:opacity-70"
-            aria-label="Compose"
-          >
-            <PencilIcon />
-            <span className="text-[10px]">Compose</span>
-          </Link>
-        </nav>
+            <button
+              onClick={() => setDrawerOpen(true)}
+              className="flex h-14 w-16 flex-col items-center justify-center gap-0.5 rounded-2xl text-muted transition-colors active:bg-fg/10 active:text-fg"
+              aria-label="Folders"
+            >
+              <MenuIcon />
+              <span className="text-xs">Folders</span>
+            </button>
+            <Link
+              to={searchHref}
+              className="flex h-14 w-16 flex-col items-center justify-center gap-0.5 rounded-2xl text-muted transition-colors active:bg-fg/10 active:text-fg"
+              aria-label="Search"
+            >
+              <SearchIcon />
+              <span className="text-xs">Search</span>
+            </Link>
+            <Link
+              to="/compose"
+              state={{ fresh: true }}
+              className="ml-2 flex h-14 items-center gap-2 rounded-2xl bg-primary-container pl-4 pr-5 font-medium text-on-primary-container transition active:scale-95"
+              aria-label="Compose"
+            >
+              <PencilIcon />
+              <span className="text-[15px]">Compose</span>
+            </Link>
+          </div>
+        </div>
       )}
 
       <FolderDrawer

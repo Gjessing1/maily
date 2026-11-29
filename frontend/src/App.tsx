@@ -240,7 +240,7 @@ export function App() {
     document.documentElement.setAttribute('data-theme', theme);
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute('content', theme === 'light' ? '#ffffff' : '#0b0b0f');
+      ?.setAttribute('content', theme === 'light' ? '#ffffff' : '#141218');
     void applyNativeSystemBars(theme);
   }, [theme]);
 

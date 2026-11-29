@@ -7,7 +7,8 @@ import { starredFolder, isStarredView } from '../state/starred';
 import { ALL_ACCOUNTS, unifiedFolderFor } from '../state/unified';
 import { useAuth } from '../state/auth';
 import { useBackHandler } from '../state/backButton';
-import { setPref, usePrefs, type Theme } from '../state/prefs';
+import { usePrefs } from '../state/prefs';
+import { avatarHue, tonalHue } from '../ui/format';
 import {
   ArchiveIcon,
   ChevronDownIcon,
@@ -15,14 +16,11 @@ import {
   DraftIcon,
   FolderIcon,
   InboxIcon,
-  MonitorIcon,
-  MoonIcon,
   SendIcon,
   SettingsIcon,
   SparklesIcon,
   SpamIcon,
   StarIcon,
-  SunIcon,
   TrashIcon,
   UsersIcon,
 } from '../ui/icons';
@@ -75,16 +73,16 @@ function iconForFolder(f: FolderDto): ComponentType<SVGProps<SVGSVGElement>> {
   return ROLE_ICON[f.role] ?? FolderIcon;
 }
 
-/** One-tap theme cycle: System → Light → Dark → System. */
-const THEME_CYCLE: Record<Theme, Theme> = { system: 'light', light: 'dark', dark: 'system' };
-const THEME_META: Record<Theme, { label: string; Icon: ComponentType<SVGProps<SVGSVGElement>> }> = {
-  system: { label: 'System theme', Icon: MonitorIcon },
-  light: { label: 'Light theme', Icon: SunIcon },
-  dark: { label: 'Dark theme', Icon: MoonIcon },
-};
+/** Shared shape of every drawer destination: an inset, pill-shaped row (Material 3
+ * navigation drawer item). The active one fills with the tonal container. */
+const ITEM =
+  'mx-3 flex h-12 items-center gap-3 rounded-full px-4 text-left text-[15px] transition-colors';
+const ITEM_IDLE = 'text-fg active:bg-fg/10';
+const ITEM_ACTIVE = 'bg-tonal font-medium text-on-tonal';
 
-/** A single folder/label row. INBOX renders flush-left; everything below it is
- * indented one step so the inbox reads as the account's primary view. */
+/** A single folder/label row. Every row in a group shares one indent: the group
+ * header already says which account it belongs to, so nesting under Inbox only
+ * pushed the labels needlessly far right. */
 function FolderRow({
   folder,
   selectedFolderId,
@@ -96,16 +94,14 @@ function FolderRow({
 }) {
   const active = folder.id === selectedFolderId;
   const Icon = iconForFolder(folder);
-  const indent = folder.role === 'inbox' ? 'pl-4' : 'pl-9';
   return (
     <li>
       <button
         onClick={() => onSelect(folder)}
-        className={`flex w-full items-center gap-3 ${indent} py-2.5 pr-4 text-left text-[15px] transition ${
-          active ? 'bg-accent-soft text-accent' : 'text-fg active:bg-surface-2'
-        }`}
+        aria-current={active ? 'page' : undefined}
+        className={`${ITEM} w-[calc(100%-1.5rem)] ${active ? ITEM_ACTIVE : ITEM_IDLE}`}
       >
-        <Icon className="size-5 shrink-0 opacity-70" />
+        <Icon className={`size-5 shrink-0 ${active ? '' : 'opacity-70'}`} />
         <span className="truncate capitalize">{labelForFolder(folder)}</span>
       </button>
     </li>
@@ -153,12 +149,19 @@ function AccountFolders({
       <button
         onClick={onToggleCollapse}
         aria-expanded={!collapsed}
-        className="flex w-full items-center gap-1.5 px-4 py-1 text-left text-xs font-medium uppercase tracking-wide text-faint active:bg-surface-2"
+        className="mx-3 mb-1 flex w-[calc(100%-1.5rem)] items-center gap-1.5 rounded-full px-3 py-1.5 text-left text-sm font-medium text-muted active:bg-fg/10"
       >
         <ChevronDownIcon
           className={`size-3.5 shrink-0 transition-transform ${collapsed ? '-rotate-90' : ''}`}
         />
-        <span className="truncate">{account.displayName || account.email}</span>
+        {/* Same hue and tonal chip as this account's label on inbox rows (both keyed
+            off the address), so the two read as one colour system. */}
+        <span
+          className="tonal-chip truncate rounded-full px-2 py-0.5 text-xs font-medium"
+          style={tonalHue(avatarHue(account.email))}
+        >
+          {account.displayName || account.email}
+        </span>
       </button>
       <ul>
         {inbox.map((f) => (
@@ -215,7 +218,7 @@ function UnifiedFolders({
       <button
         onClick={onToggleCollapse}
         aria-expanded={!collapsed}
-        className="flex w-full items-center gap-1.5 px-4 py-1 text-left text-xs font-medium uppercase tracking-wide text-faint active:bg-surface-2"
+        className="mx-3 mb-1 flex w-[calc(100%-1.5rem)] items-center gap-1.5 rounded-full px-3 py-1.5 text-left text-sm font-medium text-muted active:bg-fg/10"
       >
         <ChevronDownIcon
           className={`size-3.5 shrink-0 transition-transform ${collapsed ? '-rotate-90' : ''}`}
@@ -265,8 +268,7 @@ export function FolderDrawer({
   useBackHandler(open, onClose);
 
   const { logout } = useAuth();
-  const { theme, collapseAccountsByDefault } = usePrefs();
-  const { label: themeLabel, Icon: ThemeIcon } = THEME_META[theme];
+  const { collapseAccountsByDefault } = usePrefs();
   // Per-section collapse overrides. Accounts default to the persisted
   // `collapseAccountsByDefault` pref; the unified "All accounts" group defaults
   // collapsed (only its inbox is used day-to-day). This map records only the sections
@@ -370,14 +372,16 @@ export function FolderDrawer({
         onTouchMove={open ? onDrawerMove : undefined}
         onTouchEnd={open ? onDrawerEnd : undefined}
         style={dragStyle}
-        className={`safe-top safe-bottom fixed inset-y-0 left-0 z-30 flex w-72 max-w-[80%] flex-col overflow-y-auto border-r border-border bg-surface no-scrollbar transition-transform duration-200 ${
+        // Only the folder list scrolls; the app links below are pinned and end above
+        // the Android navigation area, so Settings is always reachable.
+        className={`safe-top fixed inset-y-0 left-0 z-30 flex w-72 max-w-[80%] flex-col overflow-hidden rounded-r-[28px] bg-surface transition-transform duration-200 ${
           open ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="px-4 py-4">
+        <div className="px-7 py-4">
           <h2 className="text-lg font-semibold tracking-tight">maily</h2>
         </div>
-        <div className="flex-1">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain no-scrollbar">
           {/* Cross-account merged views; only meaningful with more than one account. */}
           {accounts.length > 1 && (
             <UnifiedFolders
@@ -406,49 +410,27 @@ export function FolderDrawer({
             />
           ))}
         </div>
-        <div className="border-t border-border">
-          <button
-            onClick={() => setPref('theme', THEME_CYCLE[theme])}
-            className="flex w-full items-center gap-3 px-4 py-3 text-left text-[15px] text-fg active:bg-surface-2"
-          >
-            <ThemeIcon className="size-5 opacity-70" />
-            {themeLabel}
-          </button>
-          <Link
-            to="/contacts"
-            onClick={onClose}
-            className="flex items-center gap-3 px-4 py-3 text-[15px] text-fg active:bg-surface-2"
-          >
+        <div className="shrink-0 pt-2 pb-[calc(0.75rem+var(--app-safe-area-bottom))]">
+          <div className="mx-7 mb-2 h-px bg-border" />
+          <Link to="/contacts" onClick={onClose} className={`${ITEM} ${ITEM_IDLE}`}>
             <UsersIcon className="size-5 opacity-70" />
             Contacts
           </Link>
-          <Link
-            to="/cleanup"
-            onClick={onClose}
-            className="flex items-center gap-3 px-4 py-3 text-[15px] text-fg active:bg-surface-2"
-          >
+          <Link to="/cleanup" onClick={onClose} className={`${ITEM} ${ITEM_IDLE}`}>
             <SparklesIcon className="size-5 opacity-70" />
             Cleanup
           </Link>
-          <Link
-            to="/outbox"
-            onClick={onClose}
-            className="flex items-center gap-3 px-4 py-3 text-[15px] text-fg active:bg-surface-2"
-          >
+          <Link to="/outbox" onClick={onClose} className={`${ITEM} ${ITEM_IDLE}`}>
             <ClockIcon className="size-5 opacity-70" />
             Outbox
           </Link>
-          <Link
-            to="/settings"
-            onClick={onClose}
-            className="flex items-center gap-3 px-4 py-3 text-[15px] text-fg active:bg-surface-2"
-          >
+          <Link to="/settings" onClick={onClose} className={`${ITEM} ${ITEM_IDLE}`}>
             <SettingsIcon className="size-5 opacity-70" />
             Settings
           </Link>
           <button
             onClick={logout}
-            className="w-full px-4 py-3 text-left text-[15px] text-danger active:bg-surface-2"
+            className={`${ITEM} w-[calc(100%-1.5rem)] text-danger active:bg-danger/10`}
           >
             Lock
           </button>
