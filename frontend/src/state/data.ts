@@ -74,6 +74,14 @@ export function useAccounts(): AccountDto[] | undefined {
   return accounts;
 }
 
+/** Refetch one account's folders (and their unread counts) into the cache. Best-effort. */
+export function reloadFolders(accountId: string): Promise<void> {
+  return api
+    .folders(accountId)
+    .then(cacheFolders)
+    .catch(() => undefined);
+}
+
 export function useFolders(accountId: string | undefined): FolderDto[] | undefined {
   const folders = useLiveQuery(
     () => (accountId ? cache.folders.where('accountId').equals(accountId).toArray() : []),
@@ -81,11 +89,7 @@ export function useFolders(accountId: string | undefined): FolderDto[] | undefin
   );
   useEffect(() => {
     if (!accountId) return;
-    const load = () =>
-      api
-        .folders(accountId)
-        .then(cacheFolders)
-        .catch(() => undefined);
+    const load = () => reloadFolders(accountId);
     load();
     // The drawer stays mounted for the app's lifetime, so this one fetch is the only
     // chance to populate folders. If it fails (backend restart, network blip, cold

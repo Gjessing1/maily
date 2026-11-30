@@ -23,6 +23,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, before } from 'node:test';
 import type { FastifyInstance } from 'fastify';
+import { eq } from 'drizzle-orm';
 import type { EmailAddress, FolderRole } from '@maily/shared';
 import type * as StoreNS from '../imap/store.js';
 import type * as SchemaNS from '../db/schema.js';
@@ -161,6 +162,27 @@ test('GET /api/accounts/:id/folders lists the account folders as DTOs', async ()
   assert.ok(folder);
   assert.equal(folder.role, 'inbox');
   assert.equal(folder.accountId, accountId);
+});
+
+test('GET /api/accounts/:id/folders reports per-folder unread counts', async () => {
+  const accountId = seedAccount();
+  const inbox = seedFolder(accountId, 'inbox');
+  const sent = seedFolder(accountId, 'sent');
+  seedMessage(accountId, inbox, 'inbox');
+  seedMessage(accountId, inbox, 'inbox');
+  seedMessage(accountId, inbox, 'inbox', {
+    flags: { seen: true, flagged: false, answered: false, draft: false },
+  });
+  const trashed = seedMessage(accountId, inbox, 'inbox');
+  rawDb
+    .update(schema.messages)
+    .set({ deletedAt: new Date() })
+    .where(eq(schema.messages.id, trashed))
+    .run();
+  const res = await get(`/api/accounts/${accountId}/folders`);
+  const byId = new Map(res.json().map((f: { id: string; unread: number }) => [f.id, f.unread]));
+  assert.equal(byId.get(inbox), 2);
+  assert.equal(byId.get(sent), 0);
 });
 
 test('GET /api/folders/:folderId/messages returns message DTOs, newest first, limit honoured', async () => {

@@ -37,8 +37,16 @@ export function toAccountDto(a: typeof accounts.$inferSelect): AccountDto {
   };
 }
 
-export function toFolderDto(f: typeof folders.$inferSelect): FolderDto {
-  return { id: f.id, accountId: f.accountId, path: f.path, name: f.name, role: f.role };
+export function toFolderDto(f: typeof folders.$inferSelect, unread?: number): FolderDto {
+  const dto: FolderDto = {
+    id: f.id,
+    accountId: f.accountId,
+    path: f.path,
+    name: f.name,
+    role: f.role,
+  };
+  if (unread !== undefined) dto.unread = unread;
+  return dto;
 }
 
 export function toAttachmentDto(a: AttachmentRow): AttachmentDto {

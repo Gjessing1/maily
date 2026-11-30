@@ -41,6 +41,24 @@ export function listFolders(accountId: string): (typeof folders.$inferSelect)[] 
   return db.select().from(folders).where(eq(folders.accountId, accountId)).all();
 }
 
+/**
+ * Unread (unseen, non-tombstoned) message count per folder id, across every account —
+ * the drawer's trailing badges. Deliberately NOT filtered by account: any `account_id`
+ * predicate makes SQLite drive the join from `messages_account_idx` and read `seen` off
+ * every row of the account (it sits after the body columns), while this form walks only
+ * the `messages_unseen_received_idx` partial index (migration 0024), i.e. only the unread
+ * rows — ~4 ms on the production DB. Folder ids are global UUIDs, so callers pick their
+ * account's folders out of the map. `seen = 0` stays a literal so the partial index matches.
+ */
+export function unreadCountsByFolder(): Map<string, number> {
+  const rows = db.all<{ folderId: string; n: number }>(sql`
+    SELECT mf.folder_id AS folderId, count(*) AS n
+    FROM messages m CROSS JOIN message_folders mf ON mf.message_id = m.id
+    WHERE m.seen = 0 AND m.deleted_at IS NULL
+    GROUP BY mf.folder_id`);
+  return new Map(rows.map((r) => [r.folderId, r.n]));
+}
+
 /** Count of visible messages mapped into a folder (cached count). */
 export function folderMessageCount(folderId: string): number {
   const row = db

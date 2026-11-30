@@ -30,6 +30,8 @@ export interface FolderDto {
   path: string;
   name: string;
   role: FolderRole;
+  /** Visible unseen messages in the folder (server-side count). Absent on synthetic views. */
+  unread?: number;
 }
 
 /** Attachment metadata. `downloaded` is false until the bytes are lazily fetched. */

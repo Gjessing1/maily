@@ -1,7 +1,9 @@
-import { useRef, useState, type ComponentType, type SVGProps } from 'react';
+import { useEffect, useRef, useState, type ComponentType, type SVGProps } from 'react';
 import { Link } from 'react-router-dom';
+import { useLiveQuery } from 'dexie-react-hooks';
 import type { AccountDto, FolderDto, FolderRole } from '@maily/shared';
-import { useFolders } from '../state/data';
+import { cache } from '../db/cache';
+import { reloadFolders, useFolders } from '../state/data';
 import { archivedFolder } from '../state/archived';
 import { starredFolder, isStarredView } from '../state/starred';
 import { ALL_ACCOUNTS, unifiedFolderFor } from '../state/unified';
@@ -74,49 +76,108 @@ function iconForFolder(f: FolderDto): ComponentType<SVGProps<SVGSVGElement>> {
   return ROLE_ICON[f.role] ?? FolderIcon;
 }
 
-/** Shared shape of every drawer destination: an inset, pill-shaped row (Material 3
- * navigation drawer item). The active one fills with the tonal container. */
-const ITEM =
-  'mx-3 flex h-12 items-center gap-3 rounded-full px-4 text-left text-[15px] transition-colors';
-const ITEM_IDLE = 'text-fg active:bg-surface-3';
-const ITEM_ACTIVE = 'bg-tonal font-medium text-on-tonal';
+/**
+ * Every drawer destination is a 44px touch target (the outer button/link) holding a
+ * shorter 40px inset pill (Material 3 navigation drawer item), so the selected
+ * indicator stays compact while the target stays accessible; adjacent pills get a
+ * 4px breathing gap for free. The active pill fills with the tonal container.
+ */
+const TARGET = 'group mr-3 flex h-11 items-center text-left';
+/** Utility rows sit flush with the group headers; folder rows are indented under theirs. */
+const TARGET_TOP = `${TARGET} ml-3 w-[calc(100%-1.5rem)]`;
+const TARGET_NESTED = `${TARGET} ml-6 w-[calc(100%-2.25rem)]`;
+const PILL =
+  'flex h-10 w-full min-w-0 items-center gap-3 rounded-full px-4 text-[15px] transition-colors';
+const PILL_IDLE = 'text-fg group-active:bg-surface-3';
+const PILL_ACTIVE = 'bg-tonal font-medium text-on-tonal';
 
-/** A single folder/label row. Every row in a group shares one indent: the group
- * header already says which account it belongs to, so nesting under Inbox only
- * pushed the labels needlessly far right. */
+/** Roles whose unread count is worth a badge: the inbox and the user's own labels.
+ * Sent/Drafts/Trash/Spam unread is noise. */
+const COUNTED_ROLES: ReadonlySet<FolderRole> = new Set(['inbox', 'custom']);
+
+/** Subtle trailing count; nothing when zero or unknown (synthetic views). */
+function UnreadCount({ n, active }: { n: number | undefined; active: boolean }) {
+  if (!n) return null;
+  return (
+    <span
+      className={`ml-auto shrink-0 pl-2 text-xs font-medium tabular-nums ${active ? 'text-on-tonal' : 'text-muted'}`}
+    >
+      {n > 999 ? '999+' : n}
+    </span>
+  );
+}
+
+/** A single folder/label row, indented one step under its group header. */
 function FolderRow({
   folder,
   selectedFolderId,
   onSelect,
+  unread,
 }: {
   folder: FolderDto;
   selectedFolderId: string | undefined;
   onSelect: (f: FolderDto) => void;
+  /** Overrides the folder's own count (the unified inbox sums its accounts). */
+  unread?: number;
 }) {
   const active = folder.id === selectedFolderId;
   const Icon = iconForFolder(folder);
+  const count = unread ?? (COUNTED_ROLES.has(folder.role) ? folder.unread : undefined);
   return (
     <li>
       <button
         onClick={() => onSelect(folder)}
         aria-current={active ? 'page' : undefined}
-        className={`${ITEM} w-[calc(100%-1.5rem)] ${active ? ITEM_ACTIVE : ITEM_IDLE}`}
+        className={TARGET_NESTED}
       >
-        <Icon className={`size-5 shrink-0 ${active ? '' : 'opacity-70'}`} />
-        <span className="truncate capitalize">{labelForFolder(folder)}</span>
+        <span className={`${PILL} ${active ? PILL_ACTIVE : PILL_IDLE}`}>
+          <Icon className={`size-5 shrink-0 ${active ? '' : 'opacity-70'}`} />
+          <span className="truncate capitalize">{labelForFolder(folder)}</span>
+          <UnreadCount n={count} active={active} />
+        </span>
       </button>
     </li>
   );
 }
 
+/** Group header (account / "All accounts"): toggles the group's non-inbox folders. */
+const GROUP_HEADER =
+  'mx-3 flex h-10 w-[calc(100%-1.5rem)] items-center gap-2 rounded-full px-4 text-left text-sm font-medium text-muted active:bg-surface-3';
+/** Groups are told apart by spacing alone — no rules between accounts. */
+const GROUP = 'pt-2 first:pt-0';
+
+/** A utility destination in the pinned footer (Contacts, Settings, …). */
+function UtilityLink({
+  to,
+  icon: Icon,
+  label,
+  onClose,
+}: {
+  to: string;
+  icon: ComponentType<SVGProps<SVGSVGElement>>;
+  label: string;
+  onClose: () => void;
+}) {
+  return (
+    <Link to={to} onClick={onClose} className={TARGET_TOP}>
+      <span className={`${PILL} ${PILL_IDLE}`}>
+        <Icon className="size-5 shrink-0 opacity-70" />
+        <span className="truncate">{label}</span>
+      </span>
+    </Link>
+  );
+}
+
 function AccountFolders({
   account,
+  drawerOpen,
   collapsed,
   onToggleCollapse,
   selectedFolderId,
   onSelect,
 }: {
   account: AccountDto;
+  drawerOpen: boolean;
   collapsed: boolean;
   onToggleCollapse: () => void;
   selectedFolderId: string | undefined;
@@ -124,6 +185,11 @@ function AccountFolders({
 }) {
   const folders = useFolders(account.id);
   const hidden = usePrefs().hiddenFolderIds;
+  // Unread counts change whenever mail is read or arrives; re-pull them each time the
+  // drawer opens so the badges are current when they're actually looked at.
+  useEffect(() => {
+    if (drawerOpen) void reloadFolders(account.id);
+  }, [drawerOpen, account.id]);
   // Sort smart views among the role folders: Starred sits right after Archive (4).
   const sortKey = (f: FolderDto) => (isStarredView(f.id) ? 4.5 : (ROLE_ORDER[f.role] ?? 9));
   const sorted = (folders ?? [])
@@ -146,12 +212,8 @@ function AccountFolders({
   const rest = sorted.filter((f) => f.role !== 'inbox');
 
   return (
-    <div className="relative py-1 before:absolute before:inset-x-7 before:top-0 before:h-px before:bg-border first:before:hidden">
-      <button
-        onClick={onToggleCollapse}
-        aria-expanded={!collapsed}
-        className="mx-3 flex h-10 w-[calc(100%-1.5rem)] items-center gap-2 rounded-full px-4 text-left text-sm font-medium text-muted active:bg-surface-3"
-      >
+    <div className={GROUP}>
+      <button onClick={onToggleCollapse} aria-expanded={!collapsed} className={GROUP_HEADER}>
         <ChevronDownIcon
           className={`size-3.5 shrink-0 transition-transform ${collapsed ? '-rotate-90' : ''}`}
         />
@@ -195,17 +257,32 @@ function AccountFolders({
  * across accounts (no shared identity), so they stay under their own account.
  */
 function UnifiedFolders({
+  accountIds,
   collapsed,
   onToggleCollapse,
   selectedFolderId,
   onSelect,
 }: {
+  accountIds: string[];
   collapsed: boolean;
   onToggleCollapse: () => void;
   selectedFolderId: string | undefined;
   onSelect: (f: FolderDto) => void;
 }) {
   const inbox = unifiedFolderFor('inbox');
+  // The merged inbox's count is the sum of the accounts' inbox counts, read from the
+  // folder cache the account groups below keep fresh.
+  const key = accountIds.join(',');
+  const inboxUnread = useLiveQuery(
+    () =>
+      cache.folders
+        .where('accountId')
+        .anyOf(key ? key.split(',') : [])
+        .filter((f) => f.role === 'inbox')
+        .toArray()
+        .then((rows) => rows.reduce((sum, f) => sum + (f.unread ?? 0), 0)),
+    [key],
+  );
   const rest = [
     unifiedFolderFor('drafts'),
     unifiedFolderFor('sent'),
@@ -215,19 +292,20 @@ function UnifiedFolders({
     unifiedFolderFor('trash'),
   ];
   return (
-    <div className="relative py-1 before:absolute before:inset-x-7 before:top-0 before:h-px before:bg-border first:before:hidden">
-      <button
-        onClick={onToggleCollapse}
-        aria-expanded={!collapsed}
-        className="mx-3 flex h-10 w-[calc(100%-1.5rem)] items-center gap-2 rounded-full px-4 text-left text-sm font-medium text-muted active:bg-surface-3"
-      >
+    <div className={GROUP}>
+      <button onClick={onToggleCollapse} aria-expanded={!collapsed} className={GROUP_HEADER}>
         <ChevronDownIcon
           className={`size-3.5 shrink-0 transition-transform ${collapsed ? '-rotate-90' : ''}`}
         />
         <span className="truncate">All accounts</span>
       </button>
       <ul>
-        <FolderRow folder={inbox} selectedFolderId={selectedFolderId} onSelect={onSelect} />
+        <FolderRow
+          folder={inbox}
+          selectedFolderId={selectedFolderId}
+          onSelect={onSelect}
+          unread={inboxUnread}
+        />
         {!collapsed &&
           rest.map((f) => (
             <FolderRow
@@ -373,19 +451,26 @@ export function FolderDrawer({
         onTouchMove={open ? onDrawerMove : undefined}
         onTouchEnd={open ? onDrawerEnd : undefined}
         style={dragStyle}
-        // Folders and the app links scroll together, so any number of accounts fits;
-        // a trailing spacer (below) clears the Android navigation area.
-        className={`safe-top fixed inset-y-0 left-0 z-30 flex w-72 max-w-[80%] flex-col overflow-y-auto overscroll-contain rounded-r-[28px] bg-surface no-scrollbar transition-transform duration-200 ${
+        // Three regions: a fixed header, the folder list (takes all remaining height
+        // and scrolls on its own) and the utility footer pinned above the Android
+        // navigation area. Expanding accounts only ever grows the middle scroller, so
+        // Settings and Lock can't be pushed off-screen. Left inset padding keeps rows
+        // clear of a landscape cutout.
+        className={`safe-top fixed inset-y-0 left-0 z-30 flex w-72 max-w-[80%] flex-col overflow-hidden rounded-r-[28px] bg-surface pl-[var(--app-safe-area-left)] transition-transform duration-200 ${
           open ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="px-7 pb-1 pt-3">
+        <div className="shrink-0 px-7 pb-1 pt-3">
           <h2 className="text-lg font-semibold tracking-tight">maily</h2>
         </div>
-        <div>
+        <nav
+          aria-label="Folders"
+          className="min-h-16 flex-1 overflow-y-auto overscroll-contain pb-2 no-scrollbar"
+        >
           {/* Cross-account merged views; only meaningful with more than one account. */}
           {accounts.length > 1 && (
             <UnifiedFolders
+              accountIds={accounts.map((a) => a.id)}
               collapsed={isCollapsed(UNIFIED_KEY, true)}
               onToggleCollapse={() => toggleCollapse(UNIFIED_KEY, isCollapsed(UNIFIED_KEY, true))}
               selectedFolderId={selectedFolderId}
@@ -399,6 +484,7 @@ export function FolderDrawer({
             <AccountFolders
               key={a.id}
               account={a}
+              drawerOpen={open}
               collapsed={isCollapsed(a.id, collapseAccountsByDefault)}
               onToggleCollapse={() =>
                 toggleCollapse(a.id, isCollapsed(a.id, collapseAccountsByDefault))
@@ -410,35 +496,26 @@ export function FolderDrawer({
               }}
             />
           ))}
+        </nav>
+        {/* Pinned utilities. Capped at half the drawer so the folder list keeps room on
+            a short landscape screen or with a large system font; past that cap the
+            footer scrolls by itself. The bottom padding sits on this non-scrolling
+            wrapper (not inside the scroller, where WebViews drop block-end padding),
+            so the last row always ends above the navigation bar. */}
+        <div className="flex max-h-[50%] shrink-0 flex-col border-t border-border pb-[calc(0.5rem+var(--app-safe-area-bottom))]">
+          <div className="min-h-0 overflow-y-auto overscroll-contain pt-1.5 no-scrollbar">
+            <UtilityLink to="/contacts" icon={UsersIcon} label="Contacts" onClose={onClose} />
+            <UtilityLink to="/cleanup" icon={SparklesIcon} label="Cleanup" onClose={onClose} />
+            <UtilityLink to="/outbox" icon={ClockIcon} label="Outbox" onClose={onClose} />
+            <UtilityLink to="/settings" icon={SettingsIcon} label="Settings" onClose={onClose} />
+            <button onClick={logout} className={TARGET_TOP}>
+              <span className={`${PILL} ${PILL_IDLE}`}>
+                <LockIcon className="size-5 shrink-0 opacity-70" />
+                <span className="truncate">Lock</span>
+              </span>
+            </button>
+          </div>
         </div>
-        <div className="relative py-1 before:absolute before:inset-x-7 before:top-0 before:h-px before:bg-border">
-          <Link to="/contacts" onClick={onClose} className={`${ITEM} ${ITEM_IDLE}`}>
-            <UsersIcon className="size-5 opacity-70" />
-            Contacts
-          </Link>
-          <Link to="/cleanup" onClick={onClose} className={`${ITEM} ${ITEM_IDLE}`}>
-            <SparklesIcon className="size-5 opacity-70" />
-            Cleanup
-          </Link>
-          <Link to="/outbox" onClick={onClose} className={`${ITEM} ${ITEM_IDLE}`}>
-            <ClockIcon className="size-5 opacity-70" />
-            Outbox
-          </Link>
-          <Link to="/settings" onClick={onClose} className={`${ITEM} ${ITEM_IDLE}`}>
-            <SettingsIcon className="size-5 opacity-70" />
-            Settings
-          </Link>
-          <button
-            onClick={logout}
-            className={`${ITEM} w-[calc(100%-1.5rem)] text-danger active:bg-danger/10`}
-          >
-            <LockIcon className="size-5 opacity-70" />
-            Lock
-          </button>
-        </div>
-        {/* A real element rather than padding: block-end padding on a scrolling flex
-            column is not reliably part of the scroll range in every WebView. */}
-        <div className="h-[calc(0.75rem+var(--app-safe-area-bottom))] shrink-0" aria-hidden />
       </aside>
     </>
   );

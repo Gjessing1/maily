@@ -71,7 +71,7 @@ function rememberInbox(key: string, position: InboxPosition): void {
 /** Subtle section header dividing the unread/read groups (Gmail-desktop style). */
 function SectionLabel({ children, divider }: { children: string; divider?: boolean }) {
   return (
-    <div className={`px-4 pb-1 text-sm font-medium text-muted ${divider ? 'pt-5' : 'pt-3'}`}>
+    <div className={`px-4 pb-1 text-sm font-medium text-muted ${divider ? 'pt-3.5' : 'pt-2.5'}`}>
       {children}
     </div>
   );

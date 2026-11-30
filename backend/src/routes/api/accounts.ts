@@ -8,6 +8,7 @@ import {
   folderMessageCount,
   listAccounts,
   listFolders,
+  unreadCountsByFolder,
 } from '../../db/queries.js';
 import { allEngines } from '../../imap/registry.js';
 import { toAccountDto, toFolderDto } from '../../http/dto.js';
@@ -15,9 +16,11 @@ import { toAccountDto, toFolderDto } from '../../http/dto.js';
 export async function accountRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/accounts', async () => listAccounts().map(toAccountDto));
 
-  app.get<{ Params: { id: string } }>('/api/accounts/:id/folders', async (req) =>
-    listFolders(req.params.id).map(toFolderDto),
-  );
+  // Each folder carries its unread count (0 included) for the drawer's trailing badges.
+  app.get<{ Params: { id: string } }>('/api/accounts/:id/folders', async (req) => {
+    const unread = unreadCountsByFolder();
+    return listFolders(req.params.id).map((f) => toFolderDto(f, unread.get(f.id) ?? 0));
+  });
 
   // Sync status: live connection + last-sync + per-folder cached counts (Settings → Sync).
   app.get('/api/sync/status', async (): Promise<AccountSyncStatusDto[]> => {
