@@ -666,7 +666,7 @@ function SenderBrowser({ source, onExecuted }: { source: BrowseSource; onExecute
                         <button
                           type="button"
                           onClick={() => void trashSelected()}
-                          className="flex items-center gap-2 rounded-full bg-accent px-4 py-1.5 text-sm font-medium text-white active:opacity-80"
+                          className="flex items-center gap-2 rounded-full bg-accent px-4 py-1.5 text-sm font-medium text-on-accent active:opacity-80"
                         >
                           <TrashIcon className="size-4" />
                           Move to Trash
@@ -693,7 +693,7 @@ function SenderBrowser({ source, onExecuted }: { source: BrowseSource; onExecute
                         type="button"
                         disabled={selCount === 0}
                         onClick={() => setExec('confirm')}
-                        className="flex shrink-0 items-center gap-2 rounded-full bg-accent px-4 py-1.5 text-sm font-medium text-white active:opacity-80 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="flex shrink-0 items-center gap-2 rounded-full bg-accent px-4 py-1.5 text-sm font-medium text-on-accent active:opacity-80 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <TrashIcon className="size-4" />
                         Trash…
@@ -850,7 +850,7 @@ function ActionSliceCard({
             <button
               type="button"
               onClick={() => setMode('confirm')}
-              className="shrink-0 rounded-full bg-accent px-3 py-1 text-xs font-medium text-white active:opacity-80"
+              className="shrink-0 rounded-full bg-accent px-3 py-1 text-xs font-medium text-on-accent active:opacity-80"
             >
               Move all to Trash…
             </button>
@@ -880,7 +880,7 @@ function ActionSliceCard({
             <button
               type="button"
               onClick={() => void execute()}
-              className="rounded-full bg-accent px-4 py-1.5 text-sm font-medium text-white active:opacity-80"
+              className="rounded-full bg-accent px-4 py-1.5 text-sm font-medium text-on-accent active:opacity-80"
             >
               Move all to Trash
             </button>

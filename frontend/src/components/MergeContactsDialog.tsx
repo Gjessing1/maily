@@ -230,7 +230,7 @@ export function MergeContactsDialog({
           <button
             onClick={merge}
             disabled={busy || others.length === 0}
-            className="flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white active:opacity-80 disabled:opacity-40"
+            className="flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-on-accent active:opacity-80 disabled:opacity-40"
           >
             {busy && <Spinner className="size-4" />}
             Merge {group.cards.length} contacts

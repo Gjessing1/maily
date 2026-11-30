@@ -355,7 +355,7 @@ export function RecipientInput({ value, onChange, placeholder, autoFocus, ariaLa
                   <span
                     className={`flex size-5 shrink-0 items-center justify-center rounded-full border ${
                       isAdded
-                        ? 'border-accent bg-accent text-white'
+                        ? 'border-accent bg-accent text-on-accent'
                         : 'border-border text-transparent'
                     }`}
                   >

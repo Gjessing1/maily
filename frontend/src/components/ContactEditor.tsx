@@ -437,7 +437,7 @@ export function ContactEditor({
             <button
               onClick={save}
               disabled={busy}
-              className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+              className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-on-accent disabled:opacity-50"
             >
               {busy ? 'Saving…' : 'Save'}
             </button>

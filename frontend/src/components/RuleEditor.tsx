@@ -290,7 +290,7 @@ export function RuleEditor({
           <button
             onClick={() => void save()}
             disabled={busy || !value || !hasAction}
-            className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+            className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-on-accent disabled:opacity-50"
           >
             {busy ? 'Saving…' : 'Save'}
           </button>
@@ -338,7 +338,7 @@ function Chips<V>({
           aria-pressed={value === o.value}
           className={`rounded-full px-3 py-1.5 text-sm transition-colors ${
             value === o.value
-              ? 'bg-accent text-white'
+              ? 'bg-accent text-on-accent'
               : 'bg-surface-2 text-faint active:bg-surface-3'
           }`}
         >

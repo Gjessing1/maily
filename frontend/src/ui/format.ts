@@ -94,3 +94,17 @@ export function avatarHue(seed: string): number {
   for (let i = 0; i < seed.length; i += 1) h = (h * 31 + seed.charCodeAt(i)) % 360;
   return h;
 }
+
+/** A full date in a specific format — the Settings date-format picker's examples. */
+export function formatDateAs(d: Date, fmt: DateFormat): string {
+  return numericDate(d, fmt);
+}
+
+/** Human-readable byte size, e.g. 1536 → "1.5 KB", 0 → "0 B". */
+export function humanBytes(n: number): string {
+  if (!n || n <= 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const i = Math.min(Math.floor(Math.log(n) / Math.log(1024)), units.length - 1);
+  const v = n / 1024 ** i;
+  return `${v >= 100 || i === 0 ? Math.round(v) : v.toFixed(1)} ${units[i]}`;
+}

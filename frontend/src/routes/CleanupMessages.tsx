@@ -405,7 +405,7 @@ export function CleanupMessages() {
               <button
                 type="button"
                 onClick={() => navigate(-1)}
-                className="mt-4 rounded-full bg-accent px-5 py-2 text-sm font-medium text-white active:opacity-80"
+                className="mt-4 rounded-full bg-accent px-5 py-2 text-sm font-medium text-on-accent active:opacity-80"
               >
                 Back to Cleanup
               </button>
@@ -517,7 +517,7 @@ export function CleanupMessages() {
                     type="button"
                     disabled={trashCount === 0}
                     onClick={() => void runTrash()}
-                    className="flex shrink-0 items-center gap-2 rounded-full bg-accent px-4 py-2 text-sm font-medium text-white active:opacity-80 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="flex shrink-0 items-center gap-2 rounded-full bg-accent px-4 py-2 text-sm font-medium text-on-accent active:opacity-80 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <TrashIcon className="size-4" />
                     Move {trashCount > 0 ? `${trashCount.toLocaleString()} ` : ''}to Trash

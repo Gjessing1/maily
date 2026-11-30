@@ -157,7 +157,7 @@ function FilterChip({
       onClick={() => onChange(!checked)}
       className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
         checked
-          ? 'border-accent bg-accent text-white'
+          ? 'border-accent bg-accent text-on-accent'
           : 'border-border bg-surface text-muted active:bg-surface-2'
       }`}
     >

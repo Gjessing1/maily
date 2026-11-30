@@ -64,7 +64,7 @@ export function ConfirmDialog({
         <h2 id="confirm-dialog-title" className="text-base font-semibold text-fg">
           {title}
         </h2>
-        <p className="mt-2 text-sm text-faint">{message}</p>
+        <p className="mt-2 text-sm text-muted">{message}</p>
         <div className="mt-5 flex flex-wrap justify-end gap-2">
           <button
             type="button"
@@ -85,8 +85,8 @@ export function ConfirmDialog({
           <button
             type="button"
             onClick={onConfirm}
-            className={`rounded-full px-4 py-2 text-sm font-medium text-white ${
-              danger ? 'bg-danger' : 'bg-accent'
+            className={`rounded-full px-4 py-2 text-sm font-medium ${
+              danger ? 'bg-danger text-white' : 'bg-accent text-on-accent'
             }`}
           >
             {confirmLabel}

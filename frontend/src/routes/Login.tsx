@@ -48,7 +48,7 @@ export function Login() {
         <button
           type="submit"
           disabled={busy || !password}
-          className="flex items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 font-medium text-white transition active:scale-[0.98] disabled:opacity-40"
+          className="flex items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 font-medium text-on-accent transition active:scale-[0.98] disabled:opacity-40"
         >
           {busy ? <Spinner className="border-white/70" /> : 'Unlock'}
         </button>

@@ -670,7 +670,7 @@ export function Home() {
           // Pinned to the content's right edge, not the window's: on an ultrawide the
           // window edge is far from the centred list.
           style={{ right: pinnedRight(splitMode ? 120 : 64) }}
-          className="fixed bottom-[calc(1.25rem+var(--app-safe-area-bottom))] z-10 flex size-14 items-center justify-center rounded-full bg-accent text-white shadow-lg shadow-accent/30 transition active:scale-95"
+          className="fixed bottom-[calc(1.25rem+var(--app-safe-area-bottom))] z-10 flex size-14 items-center justify-center rounded-full bg-accent text-on-accent shadow-lg shadow-accent/30 transition active:scale-95"
           aria-label="Compose"
         >
           <PencilIcon />

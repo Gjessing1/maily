@@ -33,6 +33,9 @@ const Reader = lazy(() => import('./routes/Reader').then((m) => ({ default: m.Re
 const Compose = lazy(() => import('./routes/Compose').then((m) => ({ default: m.Compose })));
 const Search = lazy(() => import('./routes/Search').then((m) => ({ default: m.Search })));
 const Settings = lazy(() => import('./routes/Settings').then((m) => ({ default: m.Settings })));
+const LocalArchive = lazy(() =>
+  import('./routes/LocalArchive').then((m) => ({ default: m.LocalArchive })),
+);
 const Contacts = lazy(() => import('./routes/Contacts').then((m) => ({ default: m.Contacts })));
 const ContactDetail = lazy(() =>
   import('./routes/ContactDetail').then((m) => ({ default: m.ContactDetail })),
@@ -78,7 +81,10 @@ function OfflineUnavailable({ signedOut = false }: { signedOut?: boolean }) {
           : 'This section needs the server. Cached folders and downloaded messages are still available.'}
       </p>
       {!signedOut && (
-        <Link to="/" className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-white">
+        <Link
+          to="/"
+          className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-on-accent"
+        >
           Back to cached mail
         </Link>
       )}
@@ -240,7 +246,7 @@ export function App() {
     document.documentElement.setAttribute('data-theme', theme);
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute('content', theme === 'light' ? '#ffffff' : '#101014');
+      ?.setAttribute('content', theme === 'light' ? '#ffffff' : '#141518');
     void applyNativeSystemBars(theme);
   }, [theme]);
 
@@ -301,6 +307,7 @@ export function App() {
               }
             />
             <Route path="/settings" element={<Settings />} />
+            <Route path="/settings/archive" element={<LocalArchive />} />
             <Route
               path="/contacts"
               element={

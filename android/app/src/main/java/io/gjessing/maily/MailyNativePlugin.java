@@ -41,6 +41,7 @@ public class MailyNativePlugin extends Plugin {
     @Override
     public void load() {
         updater = new AppUpdater(getContext());
+        if (getActivity() != null) getActivity().runOnUiThread(this::disableSystemBarScrims);
         String serverUrl = MailyPreferences.getServerUrl(getContext());
         if (serverUrl != null) navigation = new MailyNavigation(serverUrl);
         // Opening Maily is the reliable moment to re-arm the mail check: the receiver
@@ -122,8 +123,25 @@ public class MailyNativePlugin extends Plugin {
         paintSystemBars();
     }
 
+    /**
+     * Stop Android painting its own contrast scrim over the system bars.
+     *
+     * Edge-to-edge is enforced from Android 15 (targetSdk 35+), and with three-button
+     * navigation the system then lays a translucent grey band over the navigation bar
+     * "for contrast" — on top of the app's own background, so no bar colour the app sets
+     * can reach it. Maily already paints the area behind the bars in its theme background
+     * and picks icon contrast to match, so the scrim only adds a bright strip.
+     */
+    private void disableSystemBarScrims() {
+        if (getActivity() == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return;
+        Window window = getActivity().getWindow();
+        window.setNavigationBarContrastEnforced(false);
+        window.setStatusBarContrastEnforced(false);
+    }
+
     @SuppressWarnings("deprecation")
     private void paintSystemBars() {
+        disableSystemBarScrims();
         if (systemBarsColor == null || getActivity() == null) return;
         int color = systemBarsColor;
         Window window = getActivity().getWindow();

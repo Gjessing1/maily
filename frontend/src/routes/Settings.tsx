@@ -1,11 +1,18 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import {
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ComponentType,
+  type SVGProps,
+} from 'react';
 import { GUTTER, NARROW_COLUMN, SETTINGS_COLUMN } from '../ui/layout';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import type {
   AccountDto,
   AccountSyncStatusDto,
   AddressbookSettingsDto,
   CalendarSettingsDto,
+  DetachStatusDto,
   EnrichmentStatusDto,
   MailRule,
   ServerConfigDto,
@@ -21,11 +28,46 @@ import { updateServerSettings, useServerSettings } from '../state/serverSettings
 import { untrustImageDomain } from '../state/trustedImages';
 import { checkForUpdate, type UpdateCheckResult } from '../pwa';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { DetachSection } from '../components/DetachSection';
 import { RuleEditor } from '../components/RuleEditor';
+import { AccountAvatar, accountDetail, accountName } from '../components/AccountAvatar';
+import {
+  ActionRow,
+  DialogSelectRow,
+  InfoRow,
+  PRIMARY_BUTTON,
+  RowText,
+  SegmentedRow,
+  SettingsGroup,
+  Switch,
+  TONAL_BUTTON,
+  ToggleRow,
+  type Choice,
+  type DialogChoice,
+} from '../components/SettingsControls';
 import { describeActions, ruleErrorMessage } from '../state/rules';
 import { showNotice } from '../state/undo';
-import { BackIcon, ChevronRightIcon, CloseIcon, PlusIcon } from '../ui/icons';
+import {
+  BackIcon,
+  BellIcon,
+  ChevronRightIcon,
+  CloseIcon,
+  DatabaseIcon,
+  FilterIcon,
+  FolderIcon,
+  InfoIcon,
+  ListIcon,
+  LockIcon,
+  MailIcon,
+  MailOpenIcon,
+  PaletteIcon,
+  PencilIcon,
+  PlusIcon,
+  RefreshIcon,
+  ShieldIcon,
+  TagIcon,
+  UsersIcon,
+} from '../ui/icons';
+import { formatDateAs, humanBytes } from '../ui/format';
 import { useMediaQuery } from '../ui/useMediaQuery';
 import { SETTINGS_SECTIONS, settingsSection, type SettingsSectionId } from '../ui/settingsSections';
 import {
@@ -36,9 +78,9 @@ import {
 } from '../nativeAndroid';
 import { describeUpdate, isBusy, type AppUpdater, type UpdateState } from '../app-updater';
 
-/** Human-friendly cache window, e.g. 365 → "1 year", 30 → "30 days". */
+/** Human-friendly retention window, e.g. 365 → "1 year", 30 → "30 days". */
 function windowLabel(days: number): string {
-  if (days <= 0) return 'all mail';
+  if (days <= 0) return 'All mail';
   if (days % 365 === 0) {
     const y = days / 365;
     return `${y} year${y > 1 ? 's' : ''}`;
@@ -66,15 +108,6 @@ function isStandalone(): boolean {
   );
 }
 
-/** Human-readable byte size, e.g. 1536 → "1.5 KB", 0 → "0 B". */
-function humanBytes(n: number): string {
-  if (!n || n <= 0) return '0 B';
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  const i = Math.min(Math.floor(Math.log(n) / Math.log(1024)), units.length - 1);
-  const v = n / 1024 ** i;
-  return `${v >= 100 || i === 0 ? Math.round(v) : v.toFixed(1)} ${units[i]}`;
-}
-
 /** Compact "x min ago" for the last-sync line. */
 function timeAgo(ms: number | null): string {
   if (!ms) return 'never';
@@ -85,38 +118,23 @@ function timeAgo(ms: number | null): string {
   return `${Math.round(s / 86400)}d ago`;
 }
 
-/**
- * One captioned block of rows — the visual unit Settings has always used, now nested
- * inside a section instead of standing alone at the top level. `note` is the small
- * explanatory paragraph that hangs under the block.
- */
-function Group({
-  title,
-  note,
-  children,
-}: {
-  title?: string;
-  note?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <section className="mt-6 first:mt-4">
-      {title && (
-        <p className="px-4 pb-1 text-xs font-medium uppercase tracking-wide text-faint">{title}</p>
-      )}
-      <div className="border-y border-border">{children}</div>
-      {note && <div className="px-4 pt-2 text-xs text-faint">{note}</div>}
-    </section>
-  );
+/** Short relative "12s" from an epoch-ms start (the current item's elapsed time). */
+function elapsed(sinceMs: number): string {
+  const s = Math.max(0, Math.round((Date.now() - sinceMs) / 1000));
+  if (s < 60) return `${s}s`;
+  return `${Math.floor(s / 60)}m ${s % 60}s`;
 }
 
-/** Keys of Prefs whose value is a boolean — the only ones ToggleRow can drive. */
+const ICON = 'size-5';
+
+/* ------------------------------------------------------- pref-bound rows */
+
+/** Keys of Prefs whose value is a boolean — the only ones PrefToggle can drive. */
 type BooleanPrefKey = {
   [K in keyof Prefs]: Prefs[K] extends boolean ? K : never;
 }[keyof Prefs];
 
-/** A labelled on/off switch backed by a boolean preference. */
-function ToggleRow({
+function PrefToggle({
   label,
   hint,
   prefKey,
@@ -127,69 +145,11 @@ function ToggleRow({
 }) {
   const value = usePrefs()[prefKey];
   return (
-    <button
-      onClick={() => setPref(prefKey, !value)}
-      role="switch"
-      aria-checked={value}
-      className="flex w-full items-center justify-between gap-4 px-4 py-3 text-left active:bg-surface-2"
-    >
-      <span className="min-w-0">
-        <span className="block text-[15px]">{label}</span>
-        {hint && <span className="mt-0.5 block text-xs text-faint">{hint}</span>}
-      </span>
-      <span
-        className={`relative h-6 w-10 shrink-0 rounded-full transition-colors ${value ? 'bg-accent' : 'bg-surface-2'}`}
-      >
-        <span
-          className={`absolute top-0.5 size-5 rounded-full bg-white transition-transform ${value ? 'translate-x-4' : 'translate-x-0.5'}`}
-        />
-      </span>
-    </button>
+    <ToggleRow label={label} hint={hint} checked={value} onChange={(v) => setPref(prefKey, v)} />
   );
 }
 
-/** A labelled segmented selector over a fixed option set. */
-function ChoiceRow<V>({
-  label,
-  hint,
-  value,
-  options,
-  onSelect,
-}: {
-  label: string;
-  hint?: string;
-  value: V;
-  options: { value: V; label: string }[];
-  onSelect: (value: V) => void;
-}) {
-  return (
-    <div className="flex flex-col gap-2 px-4 py-3">
-      <span className="min-w-0">
-        <span className="block text-[15px]">{label}</span>
-        {hint && <span className="mt-0.5 block text-xs text-faint">{hint}</span>}
-      </span>
-      <div className="flex flex-wrap gap-1.5">
-        {options.map((o) => (
-          <button
-            key={String(o.value)}
-            onClick={() => onSelect(o.value)}
-            aria-pressed={value === o.value}
-            className={`rounded-full px-3 py-1.5 text-sm transition-colors ${
-              value === o.value
-                ? 'bg-accent text-white'
-                : 'bg-surface-2 text-faint active:bg-surface-3'
-            }`}
-          >
-            {o.label}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/** A {@link ChoiceRow} backed by a preference. */
-function SelectRow<K extends keyof Prefs>({
+function PrefSegmented<K extends keyof Prefs>({
   label,
   hint,
   prefKey,
@@ -198,11 +158,11 @@ function SelectRow<K extends keyof Prefs>({
   label: string;
   hint?: string;
   prefKey: K;
-  options: { value: Prefs[K]; label: string }[];
+  options: readonly Choice<Prefs[K]>[];
 }) {
   const value = usePrefs()[prefKey];
   return (
-    <ChoiceRow
+    <SegmentedRow
       label={label}
       hint={hint}
       value={value}
@@ -212,49 +172,37 @@ function SelectRow<K extends keyof Prefs>({
   );
 }
 
-/** A compact on/off pill, used for the per-label visibility switches. */
-function Switch({ on }: { on: boolean }) {
+function PrefDialogSelect<K extends keyof Prefs>({
+  label,
+  prefKey,
+  options,
+}: {
+  label: string;
+  prefKey: K;
+  options: readonly DialogChoice<Prefs[K]>[];
+}) {
+  const value = usePrefs()[prefKey];
   return (
-    <span
-      className={`relative h-6 w-10 shrink-0 rounded-full transition-colors ${on ? 'bg-accent' : 'bg-surface-2'}`}
-    >
-      {/* left-0: a button's centred text-align would otherwise shift the knob's static position. */}
-      <span
-        className={`absolute left-0 top-0.5 size-5 rounded-full bg-white transition-transform ${on ? 'translate-x-4' : 'translate-x-0.5'}`}
-      />
-    </span>
+    <DialogSelectRow
+      label={label}
+      value={value}
+      options={options}
+      onSelect={(v) => setPref(prefKey, v)}
+    />
   );
 }
 
-/** Removable chips for sender domains whose remote images load automatically.
- * Only rendered when the list is non-empty; entries are added from the reader's
- * "Always trust …" action on the blocked-images bar. */
-function TrustedImageDomains() {
-  const domains = usePrefs().trustedImageDomains;
-  if (domains.length === 0) return null;
-  return (
-    <div className="flex flex-col gap-2 px-4 py-3">
-      <span className="text-[15px]">Trusted image senders</span>
-      <div className="flex flex-wrap gap-1.5">
-        {domains.map((d) => (
-          <button
-            key={d}
-            onClick={() => untrustImageDomain(d)}
-            className="flex items-center gap-1.5 rounded-full bg-surface-2 py-1.5 pl-3 pr-2 text-sm text-fg active:bg-surface-3"
-            aria-label={`Stop trusting ${d}`}
-          >
-            <span className="truncate">{d}</span>
-            <CloseIcon className="size-4 shrink-0 text-faint" />
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
+const SWIPE_OPTIONS: Choice<Prefs['swipeRight']>[] = [
+  { value: 'read', label: 'Toggle read' },
+  { value: 'delete', label: 'Delete' },
+  { value: 'none', label: 'Off' },
+];
 
-/** Per-account list of custom labels with a show/hide switch. Hidden
- * labels drop out of the folder drawer but are never deleted server-side. */
-function AccountLabels({ account }: { account: AccountDto }) {
+/* ------------------------------------------------------------- accounts */
+
+/** One account's custom labels/folders with a show/hide switch. Hidden labels drop
+ * out of the folder menu but are never deleted server-side. */
+function AccountLabels({ account, showHeading }: { account: AccountDto; showHeading: boolean }) {
   const folders = useFolders(account.id);
   const hidden = usePrefs().hiddenFolderIds;
   const labels = (folders ?? []).filter((f) => f.role === 'custom');
@@ -262,22 +210,139 @@ function AccountLabels({ account }: { account: AccountDto }) {
 
   const setHidden = (id: string, hide: boolean) =>
     setPref('hiddenFolderIds', hide ? [...hidden, id] : hidden.filter((x) => x !== id));
+  // Gmail organises by labels, IMAP by folders — the icon says which you are toggling.
+  const Icon = account.provider === 'gmail' ? TagIcon : FolderIcon;
 
   return (
-    <div>
-      <p className="px-4 pt-3 text-xs text-faint">{account.displayName || account.email}</p>
+    <div className="pb-1">
+      {showHeading && (
+        <p className="px-4 pb-0.5 pt-2 text-[13px] text-muted">{accountName(account)}</p>
+      )}
       {labels.map((f) => {
         const shown = !hidden.includes(f.id);
         return (
-          <button
+          <ToggleRow
             key={f.id}
-            onClick={() => setHidden(f.id, shown)}
-            role="switch"
-            aria-checked={shown}
-            className="flex w-full items-center justify-between gap-4 px-4 py-3 text-left active:bg-surface-2"
+            icon={<Icon className={ICON} />}
+            label={<span className="block truncate capitalize">{f.name}</span>}
+            checked={shown}
+            onChange={(next) => setHidden(f.id, !next)}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+/** Which mailboxes exist, and which of their labels reach the folder menu. */
+function AccountsSection({ accounts }: { accounts: AccountDto[] | undefined }) {
+  const many = (accounts?.length ?? 0) > 1;
+  return (
+    <>
+      <SettingsGroup title="Accounts">
+        {accounts?.map((a) => (
+          <div key={a.id} className="flex items-center gap-4 px-4 py-2.5">
+            <AccountAvatar account={a} />
+            <RowText label={accountName(a)} hint={accountDetail(a)} />
+          </div>
+        ))}
+        {!accounts?.length && (
+          <p className="px-4 py-2.5 text-sm text-muted">No accounts configured.</p>
+        )}
+      </SettingsGroup>
+
+      <SettingsGroup title="Folder menu">
+        <PrefToggle
+          label="Collapse accounts by default"
+          hint="Start with each account’s folders folded away. Inboxes stay visible."
+          prefKey="collapseAccountsByDefault"
+        />
+      </SettingsGroup>
+
+      <SettingsGroup
+        title="Labels and folders"
+        note="Turned-off labels are only hidden from the folder menu. Nothing is deleted — the label and its mail stay at your provider."
+      >
+        {accounts?.map((a) => (
+          <AccountLabels key={a.id} account={a} showHeading={many} />
+        ))}
+      </SettingsGroup>
+    </>
+  );
+}
+
+/* ----------------------------------------------------------- appearance */
+
+/** Miniature of a layout: the message list, and where the reading pane sits. */
+function PaneDiagram({ mode }: { mode: Prefs['readingPane'] }) {
+  const list = (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1 overflow-hidden p-1.5">
+      {[0, 1, 2, 3].map((i) => (
+        <div key={i} className="flex items-center gap-1">
+          <span className="size-1.5 shrink-0 rounded-full bg-muted/60" />
+          <span className="h-1 flex-1 rounded-full bg-muted/35" />
+        </div>
+      ))}
+    </div>
+  );
+  const pane = (
+    <div
+      className={`flex min-h-0 min-w-0 flex-col gap-1 overflow-hidden bg-surface-3/70 p-1.5 ${
+        mode === 'right' ? 'flex-[1.4]' : 'flex-1'
+      }`}
+    >
+      <span className="h-1 w-2/3 rounded-full bg-muted/60" />
+      <span className="h-1 w-full rounded-full bg-muted/30" />
+      <span className="h-1 w-5/6 rounded-full bg-muted/30" />
+    </div>
+  );
+  return (
+    <div
+      className={`flex aspect-[4/3] overflow-hidden rounded-lg border border-border bg-bg ${
+        mode === 'below' ? 'flex-col' : 'flex-row'
+      }`}
+      aria-hidden="true"
+    >
+      {list}
+      {mode !== 'none' && (
+        <>
+          <span className={mode === 'right' ? 'w-px bg-border' : 'h-px bg-border'} />
+          {pane}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Reading-pane picker: a visual preview per layout instead of a text label alone. */
+function ReadingPanePicker() {
+  const { readingPane } = usePrefs();
+  const options: { value: Prefs['readingPane']; label: string }[] = [
+    { value: 'none', label: 'No split' },
+    { value: 'right', label: 'Right' },
+    { value: 'below', label: 'Below' },
+  ];
+  return (
+    <div role="radiogroup" aria-label="Reading pane" className="grid grid-cols-3 gap-3 px-4 py-2">
+      {options.map((o) => {
+        const selected = readingPane === o.value;
+        return (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            onClick={() => setPref('readingPane', o.value)}
+            className={`rounded-2xl p-2 text-center transition-colors ${
+              selected ? 'bg-tonal ring-2 ring-accent' : 'bg-surface active:bg-surface-2'
+            }`}
           >
-            <span className="min-w-0 truncate text-[15px] capitalize">{f.name}</span>
-            <Switch on={shown} />
+            <PaneDiagram mode={o.value} />
+            <span
+              className={`mt-1.5 block text-sm ${selected ? 'font-medium text-on-tonal' : 'text-muted'}`}
+            >
+              {o.label}
+            </span>
           </button>
         );
       })}
@@ -285,11 +350,305 @@ function AccountLabels({ account }: { account: AccountDto }) {
   );
 }
 
+/** Theme, where a message opens on a big screen, and how dates read. */
+function AppearanceSection() {
+  const { readingPane } = usePrefs();
+  const today = new Date();
+  return (
+    <>
+      <SettingsGroup title="Display">
+        <PrefSegmented
+          label="Theme"
+          hint="System follows your device’s light or dark setting."
+          prefKey="theme"
+          options={[
+            { value: 'system', label: 'System' },
+            { value: 'light', label: 'Light' },
+            { value: 'dark', label: 'Dark' },
+          ]}
+        />
+        <PrefDialogSelect
+          label="Date format"
+          prefKey="dateFormat"
+          options={[
+            { value: 'system', label: 'System default', detail: formatDateAs(today, 'system') },
+            { value: 'dmy', label: 'DD.MM.YYYY', detail: formatDateAs(today, 'dmy') },
+            { value: 'mdy', label: 'MM/DD/YYYY', detail: formatDateAs(today, 'mdy') },
+            { value: 'ymd', label: 'YYYY-MM-DD', detail: formatDateAs(today, 'ymd') },
+          ]}
+        />
+      </SettingsGroup>
+
+      <SettingsGroup
+        title="Reading pane"
+        note="Where a message opens on larger screens. On phones it always opens full screen."
+      >
+        <ReadingPanePicker />
+        {readingPane !== 'none' && (
+          <PrefDialogSelect
+            label="Minimum split width"
+            prefKey="readingPaneMinWidth"
+            options={[
+              { value: 768, label: 'Compact (768 px)', detail: 'Tablets and narrow windows' },
+              { value: 1024, label: 'Standard (1024 px)', detail: 'Most laptop windows' },
+              { value: 1280, label: 'Wide (1280 px)', detail: 'Only large windows' },
+            ]}
+          />
+        )}
+      </SettingsGroup>
+    </>
+  );
+}
+
+/* ---------------------------------------------------------- list, reading */
+
+/** How the message list orders, pages and answers a swipe. */
+function ListSection() {
+  return (
+    <>
+      <SettingsGroup title="Ordering">
+        <PrefToggle
+          label="Unread at top"
+          hint="Show unread messages above read ones."
+          prefKey="unreadAtTop"
+        />
+        <PrefSegmented
+          label="Messages per page"
+          hint="How many load before fetching more."
+          prefKey="pageSize"
+          options={[
+            { value: 50, label: '50' },
+            { value: 100, label: '100' },
+            { value: 200, label: '200' },
+          ]}
+        />
+      </SettingsGroup>
+
+      <SettingsGroup title="Swipe actions">
+        <PrefSegmented label="Swipe right" prefKey="swipeRight" options={SWIPE_OPTIONS} />
+        <PrefSegmented label="Swipe left" prefKey="swipeLeft" options={SWIPE_OPTIONS} />
+      </SettingsGroup>
+    </>
+  );
+}
+
+/** Conversation grouping and when a message counts as read. */
+function ReadingSection() {
+  const { conversationView } = usePrefs();
+  return (
+    <>
+      <SettingsGroup title="Conversations">
+        <PrefToggle
+          label="Conversation view"
+          hint="Group a message and its replies, in lists and the reader."
+          prefKey="conversationView"
+        />
+        {conversationView && (
+          <PrefToggle
+            label="Newest message on top"
+            hint="Otherwise conversations read oldest first."
+            prefKey="newestMessageFirst"
+          />
+        )}
+      </SettingsGroup>
+
+      <SettingsGroup title="Marking read">
+        <PrefSegmented
+          label="Mark as read when opened"
+          prefKey="markReadSeconds"
+          options={[
+            { value: -1, label: 'Never' },
+            { value: 0, label: 'Instant' },
+            { value: 2, label: '2 s' },
+            { value: 5, label: '5 s' },
+            { value: 10, label: '10 s' },
+          ]}
+        />
+      </SettingsGroup>
+    </>
+  );
+}
+
+/* ------------------------------------------------------------ composing */
+
+/** Undo-send window, which account a fresh compose uses, and the signature. */
+function ComposingSection({ accounts }: { accounts: AccountDto[] | undefined }) {
+  const { signature } = usePrefs();
+  const { undoSendSeconds } = useServerSettings();
+  return (
+    <>
+      <SettingsGroup title="Sending">
+        <SegmentedRow
+          label="Undo send"
+          hint="Sending waits this long so you can cancel. It completes on the server even if you close Maily."
+          value={undoSendSeconds}
+          onSelect={(seconds) => void updateServerSettings({ undoSendSeconds: seconds })}
+          options={[
+            { value: 0, label: 'Off' },
+            { value: 5, label: '5 s' },
+            { value: 10, label: '10 s' },
+            { value: 20, label: '20 s' },
+            { value: 30, label: '30 s' },
+          ]}
+        />
+        {(accounts?.length ?? 0) > 1 && (
+          <PrefDialogSelect
+            label="Default account"
+            prefKey="defaultComposeAccountId"
+            options={[
+              {
+                value: '',
+                label: 'Automatic',
+                detail: 'Replies keep the account their mail arrived on',
+              },
+              ...(accounts ?? []).map((a) => ({
+                value: a.id,
+                label: accountName(a),
+                detail: accountDetail(a),
+              })),
+            ]}
+          />
+        )}
+      </SettingsGroup>
+
+      <SettingsGroup title="Signature">
+        <PrefToggle
+          label="Add signature"
+          hint="Appended to the end of new messages."
+          prefKey="signatureEnabled"
+        />
+        <div className="px-4 pb-2 pt-1">
+          <textarea
+            value={signature}
+            onChange={(e) => setPref('signature', e.target.value)}
+            rows={4}
+            aria-label="Signature"
+            placeholder={'Your name\nSent from Maily'}
+            className="w-full resize-none rounded-xl border border-border bg-surface px-3 py-2.5 text-[15px] leading-6 outline-none placeholder:text-faint focus:border-accent"
+          />
+        </div>
+      </SettingsGroup>
+    </>
+  );
+}
+
+/* ---------------------------------------------------------------- rules */
+
 /**
- * Address books. Lists the books discovered on the
- * CardDAV server with an active toggle (which are synced/in use) and a default picker
- * (where new contacts are created). Stored server-side, so this manages its own state
- * rather than the client-owned prefs; saving re-syncs the contacts cache.
+ * Mail rules: every per-sender / per-domain rule with what it does and how often it has fired,
+ * an enable switch, and the add/edit sheet (which also deletes). Server-side state, so the list
+ * is fetched when the section opens rather than kept in prefs.
+ */
+function RulesSection({ accounts }: { accounts: AccountDto[] | undefined }) {
+  const [rules, setRules] = useState<MailRule[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  // undefined = closed, null = new rule.
+  const [editing, setEditing] = useState<MailRule | null | undefined>(undefined);
+
+  const load = () =>
+    api.rules
+      .list()
+      .then((r) => {
+        setRules(r);
+        setFailed(false);
+      })
+      .catch(() => setFailed(true));
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  // Optimistic; the server's copy replaces it, and a refusal puts the old one back.
+  const setEnabled = async (rule: MailRule, enabled: boolean) => {
+    const patch = (next: MailRule) =>
+      setRules((list) => list?.map((r) => (r.id === next.id ? next : r)) ?? list);
+    patch({ ...rule, enabled });
+    try {
+      patch(await api.rules.setEnabled(rule.id, enabled));
+    } catch (e) {
+      patch(rule);
+      showNotice(ruleErrorMessage(e) || 'Couldn’t update the rule');
+    }
+  };
+
+  const nameOf = (id: string) => {
+    const a = accounts?.find((x) => x.id === id);
+    return a ? accountName(a) : 'one account';
+  };
+
+  return (
+    <>
+      <SettingsGroup note="Rules act on new mail as it reaches your inbox, on every device. When rules disagree, an address rule wins over a domain rule. You can also block a sender from a message’s ⋯ menu.">
+        {rules === null ? (
+          <p className="px-4 py-2.5 text-sm text-muted">
+            {failed ? 'Couldn’t load your rules.' : 'Loading…'}
+          </p>
+        ) : rules.length === 0 ? (
+          <p className="px-4 py-2.5 text-sm text-muted">No rules yet.</p>
+        ) : (
+          <ul>
+            {rules.map((r) => (
+              <li key={r.id} className="flex items-center gap-3 pr-4">
+                <button
+                  onClick={() => setEditing(r)}
+                  className={`min-w-0 flex-1 py-2.5 pl-4 text-left active:bg-surface-2 ${r.enabled ? '' : 'opacity-50'}`}
+                >
+                  <span className="flex min-w-0 items-baseline gap-2">
+                    <span className="truncate text-base leading-6">{r.matchValue}</span>
+                    {r.matchKind === 'domain' && (
+                      <span className="shrink-0 text-[13px] text-muted">domain</span>
+                    )}
+                  </span>
+                  <span className="block truncate text-sm leading-5 text-muted">
+                    {describeActions(r)}
+                    {r.accountId && ` · ${nameOf(r.accountId)}`}
+                  </span>
+                  <span className="block text-[13px] leading-5 text-faint tabular-nums">
+                    {r.hits > 0
+                      ? `${r.hits.toLocaleString()} message${r.hits === 1 ? '' : 's'} · last ${timeAgo(r.lastHitAt)}`
+                      : 'Hasn’t matched anything yet'}
+                  </span>
+                </button>
+                <button
+                  onClick={() => void setEnabled(r, !r.enabled)}
+                  role="switch"
+                  aria-checked={r.enabled}
+                  aria-label={`${r.enabled ? 'Turn off' : 'Turn on'} rule for ${r.matchValue}`}
+                  className="flex shrink-0 py-3"
+                >
+                  <Switch on={r.enabled} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <ActionRow
+          label="Add rule"
+          tone="accent"
+          icon={<PlusIcon className={ICON} />}
+          onClick={() => setEditing(null)}
+        />
+      </SettingsGroup>
+
+      {editing !== undefined && (
+        <RuleEditor
+          rule={editing}
+          onClose={() => setEditing(undefined)}
+          onSaved={() => void load()}
+          onDeleted={(id) => setRules((list) => list?.filter((r) => r.id !== id) ?? list)}
+        />
+      )}
+    </>
+  );
+}
+
+/* ------------------------------------------------- contacts & calendars */
+
+/**
+ * Address books discovered on the CardDAV server: which are synced (switch per book) and
+ * where new contacts go (the default, picked in a dialog among the active books). Stored
+ * server-side, so this manages its own state rather than the client-owned prefs; saving
+ * re-syncs the contacts cache.
  */
 function AddressBooks() {
   const [state, setState] = useState<AddressbookSettingsDto | null>(null);
@@ -306,10 +665,10 @@ function AddressBooks() {
     };
   }, []);
 
-  if (!state) return <p className="px-4 py-3 text-sm text-faint">Loading…</p>;
+  if (!state) return <p className="px-4 py-2.5 text-sm text-muted">Loading…</p>;
   if (state.books.length === 0) {
     return (
-      <p className="px-4 py-3 text-sm text-faint">
+      <p className="px-4 py-2.5 text-sm text-muted">
         No address books found. Configure CardDAV on the server to manage contacts.
       </p>
     );
@@ -338,56 +697,39 @@ function AddressBooks() {
     void apply(active, def);
   };
 
-  const setDefault = (href: string) => {
-    const active = state.active.includes(href) ? state.active : [...state.active, href];
-    void apply(active, href);
-  };
+  const activeBooks = state.books.filter((b) => state.active.includes(b.href));
 
   return (
     <>
-      {state.books.map((b) => {
-        const on = state.active.includes(b.href);
-        const isDefault = state.default === b.href;
-        return (
-          <div key={b.href} className="flex items-center justify-between gap-3 px-4 py-3">
-            <button
-              onClick={() => toggle(b.href)}
-              disabled={busy}
-              role="switch"
-              aria-checked={on}
-              className="flex min-w-0 flex-1 items-center gap-3 text-left disabled:opacity-50"
-            >
-              <Switch on={on} />
-              <span className="min-w-0 truncate text-[15px]">{b.displayName}</span>
-            </button>
-            {on && (
-              <button
-                onClick={() => setDefault(b.href)}
-                disabled={busy || isDefault}
-                aria-pressed={isDefault}
-                className={`shrink-0 rounded-full px-2.5 py-1 text-xs ${
-                  isDefault ? 'bg-accent text-white' : 'bg-surface-2 text-faint active:bg-surface-3'
-                }`}
-              >
-                {isDefault ? 'Default' : 'Set default'}
-              </button>
-            )}
-          </div>
-        );
-      })}
+      {state.books.map((b) => (
+        <ToggleRow
+          key={b.href}
+          icon={<UsersIcon className={ICON} />}
+          label={<span className="block truncate">{b.displayName}</span>}
+          checked={state.active.includes(b.href)}
+          disabled={busy}
+          onChange={() => toggle(b.href)}
+        />
+      ))}
+      {activeBooks.length > 1 && (
+        <DialogSelectRow
+          label="Default address book"
+          value={state.default ?? ''}
+          options={activeBooks.map((b) => ({ value: b.href, label: b.displayName }))}
+          onSelect={(href) => void apply(state.active, href)}
+        />
+      )}
     </>
   );
 }
 
 /**
- * Calendars (calendar integration). Lists the calendars discovered on the CalDAV
- * server with a default picker — where the reader's "Add to calendar" puts new
- * events unless another calendar is picked in the form. Stored server-side, so
- * this manages its own state rather than the client-owned prefs.
+ * Calendars discovered on the CalDAV server, and the default one — where the reader's
+ * "Add to calendar" puts new events unless another is picked in the form. Stored
+ * server-side, so this manages its own state rather than the client-owned prefs.
  */
 function Calendars() {
   const [state, setState] = useState<CalendarSettingsDto | null>(null);
-  const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -416,35 +758,12 @@ function Calendars() {
     }
   };
 
-  const refreshRow = (
-    <button
-      onClick={() => void refresh()}
-      disabled={refreshing}
-      className="w-full px-4 py-3 text-left text-[15px] text-accent active:bg-surface-2 disabled:opacity-50"
-    >
-      {refreshing ? 'Refreshing…' : 'Refresh calendar list'}
-    </button>
-  );
-
-  if (!state) return <p className="px-4 py-3 text-sm text-faint">Loading…</p>;
-  if (state.calendars.length === 0) {
-    return (
-      <>
-        <p className="px-4 py-3 text-sm text-faint">
-          No calendars found. Configure CalDAV on the server to add events from mail.
-        </p>
-        {refreshRow}
-        {error && <p className="px-4 pb-3 text-sm text-danger">{error}</p>}
-      </>
-    );
-  }
-
   // Persist the default; optimistic, reverting on failure. A failed write is shown
   // rather than swallowed: silently snapping back leaves the user believing they set
   // a default while every new event keeps landing in the fallback calendar.
   const setDefault = async (href: string) => {
+    if (!state) return;
     const prev = state;
-    setBusy(true);
     setError(null);
     setState({ ...state, default: href });
     try {
@@ -452,42 +771,206 @@ function Calendars() {
     } catch (e) {
       setState(prev);
       setError((e as Error).message || 'Couldn’t save the default calendar.');
-    } finally {
-      setBusy(false);
     }
   };
 
+  if (!state) return <p className="px-4 py-2.5 text-sm text-muted">Loading…</p>;
+
   return (
     <>
-      {state.calendars.map((c) => {
-        const isDefault = state.default === c.href;
-        return (
-          <div key={c.href} className="flex items-center justify-between gap-3 px-4 py-3">
-            <span className="min-w-0 truncate text-[15px]">{c.displayName}</span>
-            <button
-              onClick={() => setDefault(c.href)}
-              disabled={busy || refreshing || isDefault}
-              aria-pressed={isDefault}
-              className={`shrink-0 rounded-full px-2.5 py-1 text-xs ${
-                isDefault ? 'bg-accent text-white' : 'bg-surface-2 text-faint active:bg-surface-3'
-              }`}
-            >
-              {isDefault ? 'Default' : 'Set default'}
-            </button>
-          </div>
-        );
-      })}
-      {refreshRow}
-      {error && <p className="px-4 pb-3 text-sm text-danger">{error}</p>}
+      {state.calendars.length === 0 ? (
+        <p className="px-4 py-2.5 text-sm text-muted">
+          No calendars found. Configure CalDAV on the server to add events from mail.
+        </p>
+      ) : (
+        <DialogSelectRow
+          label="Default calendar"
+          value={state.default ?? ''}
+          options={state.calendars.map((c) => ({ value: c.href, label: c.displayName }))}
+          onSelect={(href) => void setDefault(href)}
+        />
+      )}
+      <ActionRow
+        label={refreshing ? 'Refreshing…' : 'Refresh calendar list'}
+        tone="accent"
+        icon={<RefreshIcon className={ICON} />}
+        disabled={refreshing}
+        onClick={() => void refresh()}
+      />
+      {error && <p className="px-4 pb-2 text-sm text-danger">{error}</p>}
     </>
   );
 }
 
-/** Short relative "for 12s" from an epoch-ms start (the current item's elapsed time). */
-function elapsed(sinceMs: number): string {
-  const s = Math.max(0, Math.round((Date.now() - sinceMs) / 1000));
-  if (s < 60) return `${s}s`;
-  return `${Math.floor(s / 60)}m ${s % 60}s`;
+/** CardDAV books to sync, and the CalDAV calendar new events land in. */
+function ContactsSection() {
+  return (
+    <>
+      <SettingsGroup
+        title="Address books"
+        note="Turned-on books sync and appear in the recipient picker. New contacts are saved to the default book."
+      >
+        <AddressBooks />
+      </SettingsGroup>
+
+      <SettingsGroup
+        title="Calendars"
+        note="“Add to calendar” in the reader saves to the default calendar unless you pick another in the form."
+      >
+        <Calendars />
+      </SettingsGroup>
+    </>
+  );
+}
+
+/* ---------------------------------------------------------- notifications */
+
+/**
+ * Background-notification opt-in. One switch, two transports underneath: Web Push on
+ * the browser/PWA, and in the Android APK a background check the app runs itself (whose
+ * WebView has no Push API — see api/push.ts). The iOS install prerequisite only applies
+ * to the Web Push path.
+ *
+ * The APK's transport is worth one line of explanation, because it is the one thing
+ * about it that is visible: mail is checked every few minutes rather than the instant
+ * it arrives. Saying so beats leaving a delay to be read as "notifications are broken".
+ */
+function NotificationsSection() {
+  const [state, setState] = useState(pushState());
+  const [busy, setBusy] = useState(false);
+  // Why an enable attempt didn't take (permission declined, server not configured…).
+  // Cleared on the next attempt, so it never outlives the situation it describes.
+  const [failure, setFailure] = useState<string | null>(null);
+  // Manual "Add to Home Screen" guidance on iOS Safari (not yet installed): Apple
+  // blocks programmatic install prompts and Web Push needs the installed PWA.
+  const showIosInstall = isIos() && !isStandalone() && !isNativeAndroid();
+
+  async function toggleNotifications() {
+    setBusy(true);
+    setFailure(null);
+    try {
+      if (state === 'granted') {
+        await disablePush();
+        // Permission itself can't be revoked programmatically; reflect unsubscribe.
+        setState(pushState());
+      } else {
+        const result = await enablePush();
+        setState(result.ok ? 'granted' : pushState());
+        if (!result.ok && result.reason) setFailure(result.reason);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const note =
+    failure ??
+    (state === 'granted' && isNativeAndroid()
+      ? 'Maily checks for new mail every few minutes in the background, more often while the screen is on. Nothing runs in between, so there is no permanent notification in your shade.'
+      : undefined);
+
+  return (
+    <SettingsGroup note={note}>
+      {showIosInstall ? (
+        <InfoRow
+          icon={<BellIcon className={`${ICON} shrink-0 text-muted`} />}
+          label="Install Maily on your Home Screen"
+          hint="Notifications on iPhone and iPad need the installed app. In Safari, tap Share, then “Add to Home Screen”, open Maily from the new icon and turn notifications on here."
+        />
+      ) : state === 'unsupported' ? (
+        <p className="px-4 py-2.5 text-sm text-muted">
+          Background notifications aren’t supported in this browser.
+        </p>
+      ) : (
+        <ToggleRow
+          label="Background notifications"
+          hint={
+            state === 'denied'
+              ? 'Blocked in your browser settings'
+              : 'Get an alert when new mail arrives, even when Maily is closed.'
+          }
+          checked={state === 'granted'}
+          disabled={busy || state === 'denied'}
+          onChange={() => void toggleNotifications()}
+        />
+      )}
+    </SettingsGroup>
+  );
+}
+
+/* ---------------------------------------------------- privacy & security */
+
+/** Removable chips for sender domains whose remote images load automatically.
+ * Only rendered when the list is non-empty; entries are added from the reader's
+ * "Always trust …" action on the blocked-images bar. */
+function TrustedImageDomains() {
+  const domains = usePrefs().trustedImageDomains;
+  if (domains.length === 0) return null;
+  return (
+    <div className="px-4 py-2.5">
+      <RowText label="Trusted image senders" hint="Images from these domains always load." />
+      <div className="mt-2 flex flex-wrap gap-2">
+        {domains.map((d) => (
+          <button
+            key={d}
+            onClick={() => untrustImageDomain(d)}
+            className="flex h-8 items-center gap-1.5 rounded-lg border border-surface-3 pl-3 pr-2 text-sm text-fg active:bg-surface-2"
+            aria-label={`Stop trusting ${d}`}
+          >
+            <span className="truncate">{d}</span>
+            <CloseIcon className="size-4 shrink-0 text-muted" />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Remote images and locking the app. */
+function PrivacySection() {
+  const { logout } = useAuth();
+  return (
+    <>
+      <SettingsGroup title="Remote images">
+        <PrefToggle
+          label="Block remote images"
+          hint="Stops tracking pixels until you tap “Show images” on a message."
+          prefKey="blockRemoteImages"
+        />
+        <TrustedImageDomains />
+      </SettingsGroup>
+
+      <SettingsGroup
+        title="App lock"
+        note="Your mail, settings and local archive stay on the Maily server. Unlock again with the master password."
+      >
+        <ActionRow
+          label="Lock app"
+          hint="Sign out on this device"
+          icon={<LockIcon className={ICON} />}
+          onClick={logout}
+        />
+      </SettingsGroup>
+    </>
+  );
+}
+
+/* ---------------------------------------------------- sync & enrichment */
+
+/** Small coloured status dot + label. */
+function StatusDot({ tone, label }: { tone: 'ok' | 'warn' | 'busy' | 'off'; label: string }) {
+  const dot = {
+    ok: 'bg-green-500',
+    warn: 'bg-amber-500',
+    busy: 'bg-accent animate-pulse',
+    off: 'bg-faint',
+  }[tone];
+  return (
+    <span className="flex shrink-0 items-center gap-1.5 text-sm text-muted">
+      <span className={`size-2 rounded-full ${dot}`} />
+      {label}
+    </span>
+  );
 }
 
 /**
@@ -499,9 +982,9 @@ function elapsed(sinceMs: number): string {
 function EnrichmentGroup({ status }: { status: EnrichmentStatusDto | null }) {
   if (status === null) {
     return (
-      <Group title="Enrichment">
-        <p className="px-4 py-3 text-sm text-faint">Loading…</p>
-      </Group>
+      <SettingsGroup title="Enrichment">
+        <p className="px-4 py-2.5 text-sm text-muted">Loading…</p>
+      </SettingsGroup>
     );
   }
 
@@ -518,52 +1001,42 @@ function EnrichmentGroup({ status }: { status: EnrichmentStatusDto | null }) {
     status.overall.pending + status.overall.failed - status.llm.pending - status.llm.failed;
 
   return (
-    <Group
+    <SettingsGroup
       title="Enrichment"
-      note="New mail is enriched on arrival; the historical backlog catches up gradually in the background so it never slows the server."
+      note="New mail is enriched on arrival. Older mail catches up gradually in the background so it never slows the server."
     >
-      <div className="px-4 py-3">
+      <div className="px-4 py-2.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="min-w-0 truncate text-[15px]">
-            {status.llmEnabled ? 'AI summaries & categories' : 'Deterministic enrichers'}
+          <span className="min-w-0 truncate text-base">
+            {status.llmEnabled ? 'AI summaries and categories' : 'Deterministic enrichers'}
           </span>
-          <span className="flex shrink-0 items-center gap-1.5 text-xs">
-            {cur ? (
-              <>
-                <span className="size-2 animate-pulse rounded-full bg-accent" />
-                Working
-              </>
-            ) : remaining > 0 ? (
-              <>
-                <span className="size-2 rounded-full bg-amber-500" />
-                {remaining.toLocaleString()} queued
-              </>
-            ) : (
-              <>
-                <span className="size-2 rounded-full bg-green-500" />
-                Up to date
-              </>
-            )}
-          </span>
+          <StatusDot
+            tone={cur ? 'busy' : remaining > 0 ? 'warn' : 'ok'}
+            label={
+              cur
+                ? 'Working'
+                : remaining > 0
+                  ? `${remaining.toLocaleString()} queued`
+                  : 'Up to date'
+            }
+          />
         </div>
 
-        {status.llmEnabled && status.model && (
-          <p className="mt-0.5 text-xs text-faint">Local model · {status.model}</p>
-        )}
-        {!status.llmEnabled && (
-          <p className="mt-0.5 text-xs text-faint">
-            AI enrichment is off — set OLLAMA_URL on the server to enable summaries.
-          </p>
-        )}
+        <p className="text-sm text-muted">
+          {status.llmEnabled
+            ? status.model
+              ? `Local model · ${status.model}`
+              : 'Local model'
+            : 'AI enrichment is off — set OLLAMA_URL on the server to enable summaries.'}
+        </p>
 
-        {/* Progress bar — done out of total for the active slice. */}
-        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-2">
+        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-3">
           <div
             className="h-full rounded-full bg-accent transition-all"
             style={{ width: `${pct}%` }}
           />
         </div>
-        <p className="mt-1.5 text-xs text-faint tabular-nums">
+        <p className="mt-1.5 text-sm text-muted tabular-nums">
           <span className="font-medium text-fg">{slice.done.toLocaleString()}</span> of{' '}
           {slice.total.toLocaleString()} processed
           {remaining > 0 && ` · ${remaining.toLocaleString()} to go`}
@@ -571,37 +1044,232 @@ function EnrichmentGroup({ status }: { status: EnrichmentStatusDto | null }) {
         </p>
 
         {cur && (
-          <p className="mt-1.5 truncate text-xs text-muted">
+          <p className="mt-1 truncate text-sm text-muted">
             Now: <span className="text-fg">{cur.subject || '(no subject)'}</span>{' '}
             <span className="text-faint">· {elapsed(cur.since)}</span>
           </p>
         )}
 
-        {/* Secondary line: the instant deterministic pipeline (facts/invoice/package/…),
-            labelled so its large count is never mistaken for AI-summary progress — those
-            enrichers finish sub-millisecond, the AI headline above is the slow part. */}
+        {/* The instant deterministic pipeline (facts/invoice/package/…), labelled so its
+            large count is never mistaken for AI-summary progress. */}
         {status.llmEnabled && (
-          <p className="mt-1.5 text-xs text-faint tabular-nums">
-            Instant enrichers (no AI):{' '}
-            <span className="font-medium text-fg">{instantDone.toLocaleString()}</span> of{' '}
-            {instantTotal.toLocaleString()} done
+          <p className="mt-1 text-sm text-muted tabular-nums">
+            Instant enrichers (no AI): {instantDone.toLocaleString()} of{' '}
+            {instantTotal.toLocaleString()}
             {instantRemaining > 0
-              ? ` · ${instantRemaining.toLocaleString()} in the background queue`
+              ? ` · ${instantRemaining.toLocaleString()} queued`
               : ' · queue clear'}
           </p>
         )}
       </div>
-    </Group>
+    </SettingsGroup>
   );
 }
 
 /**
+ * Per-account IMAP state and the enrichment queue. Both drift as the worker processes
+ * mail, so this polls — but only while the section is open.
+ */
+function SyncSection({ accounts }: { accounts: AccountDto[] | undefined }) {
+  const [sync, setSync] = useState<AccountSyncStatusDto[] | null>(null);
+  const [enrich, setEnrich] = useState<EnrichmentStatusDto | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    const load = () => {
+      api
+        .syncStatus()
+        .then((s) => alive && setSync(s))
+        .catch(() => undefined);
+      api
+        .enrichmentStatus()
+        .then((e) => alive && setEnrich(e))
+        .catch(() => undefined);
+    };
+    load();
+    const t = setInterval(load, 5000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, []);
+
+  return (
+    <>
+      <SettingsGroup
+        title="Mail sync"
+        note="Counts are messages the Maily server holds per folder; sizes are what it stores on its own disk. Neither is your provider’s mailbox size, nor what is cached on this device."
+      >
+        {sync === null ? (
+          <p className="px-4 py-2.5 text-sm text-muted">Loading…</p>
+        ) : sync.length === 0 ? (
+          <p className="px-4 py-2.5 text-sm text-muted">No active sync engines.</p>
+        ) : (
+          sync.map((acc) => {
+            // "Syncing" until every folder has completed its first pass; once all are
+            // synced and the IDLE link is up, the account is caught up. Offline trumps both.
+            const syncing = acc.folders.some((f) => !f.synced);
+            const account = accounts?.find((a) => a.id === acc.accountId);
+            return (
+              <div key={acc.accountId} className="px-4 py-2.5">
+                <div className="flex items-center gap-4">
+                  {account && <AccountAvatar account={account} size={36} />}
+                  <RowText
+                    label={
+                      <span className="block truncate">
+                        {account ? accountName(account) : acc.email}
+                      </span>
+                    }
+                    hint={`${acc.connected && !syncing ? 'Synced' : 'Last sync'} ${timeAgo(acc.lastSyncAt)} · ${humanBytes(acc.contentBytes)} on server`}
+                  />
+                  <StatusDot
+                    tone={!acc.connected ? 'off' : syncing ? 'warn' : 'ok'}
+                    label={!acc.connected ? 'Offline' : syncing ? 'Syncing' : 'Up to date'}
+                  />
+                </div>
+                <ul className={`mt-1.5 space-y-0.5 ${account ? 'pl-[52px]' : ''}`}>
+                  {acc.folders
+                    .filter((f) => f.cached > 0 || f.synced)
+                    .map((f) => (
+                      <li
+                        key={f.id}
+                        className="flex items-center justify-between gap-2 text-[13px] text-muted"
+                      >
+                        <span className="min-w-0 truncate capitalize">{f.name}</span>
+                        <span className="shrink-0 tabular-nums text-faint">
+                          {f.cached.toLocaleString()}
+                          {!f.synced && ' · syncing'}
+                        </span>
+                      </li>
+                    ))}
+                </ul>
+              </div>
+            );
+          })
+        )}
+      </SettingsGroup>
+
+      <EnrichmentGroup status={enrich} />
+    </>
+  );
+}
+
+/* ---------------------------------------------------------------- storage */
+
+/**
+ * Three different stores, kept visibly apart: the cache on this device, what the Maily
+ * server keeps, and the local archive (mail removed from the provider). The archive
+ * operation itself lives on its own screen (routes/LocalArchive.tsx).
+ */
+function StorageSection({ config }: { config: ServerConfigDto | null }) {
+  const navigate = useNavigate();
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [serverBytes, setServerBytes] = useState<number | null>(null);
+  const [archive, setArchive] = useState<DetachStatusDto | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    api
+      .syncStatus()
+      .then((s) => alive && setServerBytes(s.reduce((sum, a) => sum + (a.contentBytes ?? 0), 0)))
+      .catch(() => undefined);
+    api.detach
+      .status()
+      .then((s) => alive && setArchive(s))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  async function clearCache() {
+    await cache.delete();
+    location.reload();
+  }
+
+  const archiveHint =
+    archive?.state === 'running'
+      ? `Running · ${archive.processed.toLocaleString()} of ${archive.total.toLocaleString()}`
+      : archive?.state === 'done'
+        ? `Last run moved ${archive.detached.toLocaleString()} messages`
+        : archive?.state === 'error'
+          ? 'Last run stopped — open to continue'
+          : 'Remove mail from your provider, keep it in Maily';
+
+  return (
+    <>
+      <SettingsGroup
+        title="On this device"
+        note="A temporary copy for speed and offline reading. Clearing it never touches the Maily server or the local archive — mail downloads again as you browse."
+      >
+        <PrefSegmented
+          label="Keep on this device"
+          prefKey="clientCacheDays"
+          options={[
+            { value: 7, label: '7 days' },
+            { value: 30, label: '30 days' },
+            { value: 90, label: '90 days' },
+            { value: 365, label: '1 year' },
+          ]}
+        />
+        <ActionRow
+          label="Clear device cache"
+          hint="Free space on this device"
+          onClick={() => setConfirmClear(true)}
+        />
+      </SettingsGroup>
+
+      <SettingsGroup title="On the Maily server">
+        <InfoRow
+          label="Server retention"
+          hint="How far back the server keeps mail synced from your providers. Set in the server configuration."
+          trailing={config ? windowLabel(config.cacheWindowDays) : '…'}
+        />
+        <InfoRow
+          label="Server storage used"
+          hint="Message bodies, original messages and downloaded attachments."
+          trailing={serverBytes === null ? '…' : humanBytes(serverBytes)}
+        />
+      </SettingsGroup>
+
+      <SettingsGroup
+        title="Local archive"
+        card
+        note="Archived mail lives only on the Maily server, so keep the server’s data folder backed up."
+      >
+        <ActionRow
+          label="Move mail to local archive"
+          hint={archiveHint}
+          icon={<DatabaseIcon className={ICON} />}
+          chevron
+          onClick={() => navigate('/settings/archive')}
+        />
+      </SettingsGroup>
+
+      <ConfirmDialog
+        open={confirmClear}
+        title="Clear device cache?"
+        message="This removes only the copy of mail stored on this device. The Maily server and your local archive are untouched, and mail downloads again as you browse."
+        confirmLabel="Clear"
+        onConfirm={() => {
+          setConfirmClear(false);
+          void clearCache();
+        }}
+        onCancel={() => setConfirmClear(false)}
+      />
+    </>
+  );
+}
+
+/* ----------------------------------------------------------------- system */
+
+/**
  * Manual "update now" for the installed PWA. The periodic checks in `pwa.ts` are
  * silent and best-effort; a home-screen app that has been resident for days may
- * still be running an old bundle. `pending` reflects the server/app build mismatch
- * from the About footer, so the button reads as the fix for what's shown above it.
+ * still be running an old bundle. `pending` reflects the server/app build mismatch,
+ * so the row reads as the fix for it.
  */
-function UpdateButton({ pending }: { pending: boolean }) {
+function UpdateRow({ pending, serverBuild }: { pending: boolean; serverBuild?: string }) {
   const [status, setStatus] = useState<'idle' | 'checking' | UpdateCheckResult>('idle');
 
   const run = async () => {
@@ -610,34 +1278,30 @@ function UpdateButton({ pending }: { pending: boolean }) {
     setStatus(await checkForUpdate(pending));
   };
 
-  const label =
+  const hint =
     status === 'checking'
       ? 'Checking…'
       : status === 'updating'
         ? 'Updating — reloading…'
-        : 'Check for updates';
+        : status === 'current'
+          ? 'You’re on the latest build'
+          : status === 'failed'
+            ? 'Couldn’t check — you may be offline'
+            : status === 'unsupported'
+              ? 'No service worker here — reload the page for a new build'
+              : pending
+                ? `Build ${serverBuild ?? ''} is waiting on the server`
+                : undefined;
 
   return (
-    <>
-      <button
-        onClick={() => void run()}
-        disabled={status === 'checking' || status === 'updating'}
-        className={`mt-2 rounded-full px-3 py-1.5 text-sm transition-colors disabled:opacity-60 ${
-          pending ? 'bg-accent text-white' : 'bg-surface-2 text-fg active:bg-surface-3'
-        }`}
-      >
-        {label}
-      </button>
-      {status === 'current' && <p className="mt-1.5">You’re on the latest build.</p>}
-      {status === 'failed' && (
-        <p className="mt-1.5 text-danger">Couldn’t check — you may be offline.</p>
-      )}
-      {status === 'unsupported' && (
-        <p className="mt-1.5">
-          No service worker on this device — reload the page to pick up a new build.
-        </p>
-      )}
-    </>
+    <ActionRow
+      label={pending ? 'Update now' : 'Check for updates'}
+      hint={status === 'failed' ? <span className="text-danger">{hint}</span> : hint}
+      tone={pending ? 'accent' : 'default'}
+      icon={<RefreshIcon className={ICON} />}
+      disabled={status === 'checking' || status === 'updating'}
+      onClick={() => void run()}
+    />
   );
 }
 
@@ -697,736 +1361,71 @@ function NativeAndroidGroup() {
 
   const updateText = describeUpdate(update, 'Maily');
   const canUpdate = update.phase === 'available' || update.phase === 'failed';
-  const primary = 'rounded-full bg-accent px-4 py-2 text-sm font-medium text-white';
 
   return (
-    <Group
+    <SettingsGroup
       title="Android app"
-      note="The HTTPS address is stored only on this device. Applying it restarts Maily."
+      note="The server address is stored only on this device. Applying it restarts Maily."
     >
-      <div className="space-y-3 px-4 py-3">
-        <label className="block">
-          <span className="mb-1 block text-sm">Maily server address</span>
-          <div className="flex gap-2">
-            <input
-              type="url"
-              inputMode="url"
-              autoComplete="url"
-              value={serverUrl}
-              onChange={(event) => setServerUrl(event.target.value)}
-              placeholder="https://mail.gjessing.io"
-              className="min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-accent"
-            />
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => void save()}
-              className="rounded-full bg-surface-2 px-4 py-2 text-sm font-medium disabled:opacity-60"
-            >
-              Apply
-            </button>
-          </div>
-        </label>
-        <p className="text-xs text-faint">
-          Installed app {version || '…'}
-          {status && ` · ${status}`}
-          {updateText && ` · ${updateText}`}
-        </p>
-        {update.phase === 'downloading' && (
-          <progress className="w-full accent-accent" max={100} value={update.percent} />
-        )}
-        {updater && (
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              disabled={isBusy(update)}
-              onClick={() => void updater.check(true)}
-              className="rounded-full bg-surface-2 px-4 py-2 text-sm font-medium disabled:opacity-60"
-            >
-              Check for updates
-            </button>
-            {canUpdate && (
-              <button type="button" onClick={() => void updater.install()} className={primary}>
-                Update
-              </button>
-            )}
-            {update.phase === 'needsPermission' && (
-              <button
-                type="button"
-                onClick={() => void updater.openInstallSettings()}
-                className={primary}
-              >
-                Allow installing
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-    </Group>
-  );
-}
-
-/* --------------------------------------------------------------- sections */
-
-/** Which mailboxes exist, which of their labels reach the drawer, and locking up. */
-function AccountsSection({ accounts }: { accounts: AccountDto[] | undefined }) {
-  const { logout } = useAuth();
-  return (
-    <>
-      <Group title="Accounts">
-        <ul>
-          {accounts?.map((a) => (
-            <li key={a.id} className="flex flex-col px-4 py-3">
-              <span className="text-[15px]">{a.displayName || a.email}</span>
-              <span className="text-xs text-faint">
-                {a.email} · {a.provider}
-              </span>
-            </li>
-          ))}
-          {!accounts?.length && (
-            <li className="px-4 py-3 text-sm text-faint">No accounts configured.</li>
-          )}
-        </ul>
-      </Group>
-
-      <Group title="Folder menu">
-        <ToggleRow
-          label="Collapse mailboxes by default"
-          hint="Start each account's folders collapsed in the folder menu. The inbox stays visible; expand an account any time."
-          prefKey="collapseAccountsByDefault"
-        />
-      </Group>
-
-      <Group
-        title="Labels"
-        note="Turn a label off to hide it from the folder list (e.g. Gmail’s “Important”). Nothing is deleted — the label and its mail stay on the server."
-      >
-        {accounts?.map((a) => (
-          <AccountLabels key={a.id} account={a} />
-        ))}
-      </Group>
-
-      <Group note="Signs you out on this device and returns to the password screen. Your mail, settings, and Local archive stay put — you’ll need the master password to unlock again.">
-        <button
-          onClick={logout}
-          className="w-full px-4 py-3 text-left text-[15px] text-danger active:bg-surface-2"
-        >
-          Lock app
-        </button>
-      </Group>
-    </>
-  );
-}
-
-/** Theme, where a message opens on a big screen, and how dates read. */
-function AppearanceSection() {
-  const { readingPane } = usePrefs();
-  return (
-    <>
-      <Group title="Theme">
-        <SelectRow
-          label="Theme"
-          hint="System follows your device’s light/dark setting."
-          prefKey="theme"
-          options={[
-            { value: 'system', label: 'System' },
-            { value: 'light', label: 'Light' },
-            { value: 'dark', label: 'Dark' },
-          ]}
-        />
-      </Group>
-
-      <Group title="Layout">
-        <SelectRow
-          label="Reading pane"
-          hint="Where a message opens on larger screens. On phones it always opens full-screen."
-          prefKey="readingPane"
-          options={[
-            { value: 'none', label: 'No split' },
-            { value: 'right', label: 'Right of list' },
-            { value: 'below', label: 'Below list' },
-          ]}
-        />
-        {readingPane !== 'none' && (
-          <SelectRow
-            label="Split from"
-            hint="Minimum window width for the split to appear. Narrower windows open messages full-screen — handy when the browser's side tab strip leaves little room. Set per device."
-            prefKey="readingPaneMinWidth"
-            options={[
-              { value: 768, label: 'Compact (768)' },
-              { value: 1024, label: 'Standard (1024)' },
-              { value: 1280, label: 'Wide (1280)' },
-            ]}
-          />
-        )}
-      </Group>
-
-      <Group title="Dates">
-        <SelectRow
-          label="Date format"
-          hint="How message dates are shown in lists and the reader."
-          prefKey="dateFormat"
-          options={[
-            { value: 'system', label: 'System' },
-            { value: 'dmy', label: 'DD.MM.YYYY' },
-            { value: 'mdy', label: 'MM/DD/YYYY' },
-            { value: 'ymd', label: 'YYYY-MM-DD' },
-          ]}
-        />
-      </Group>
-    </>
-  );
-}
-
-/** How the message list orders, pages and answers a swipe. */
-function ListSection() {
-  return (
-    <>
-      <Group title="Ordering">
-        <ToggleRow
-          label="Unread at top"
-          hint="Float unread messages above read ones in lists."
-          prefKey="unreadAtTop"
-        />
-        <SelectRow
-          label="Messages per page"
-          hint="How many to load before fetching more."
-          prefKey="pageSize"
-          options={[
-            { value: 50, label: '50' },
-            { value: 100, label: '100' },
-            { value: 200, label: '200' },
-          ]}
-        />
-      </Group>
-
-      <Group title="Gestures">
-        <SelectRow
-          label="Swipe right"
-          hint="Action when you swipe a message row left → right."
-          prefKey="swipeRight"
-          options={[
-            { value: 'read', label: 'Toggle read' },
-            { value: 'delete', label: 'Delete' },
-            { value: 'none', label: 'Off' },
-          ]}
-        />
-        <SelectRow
-          label="Swipe left"
-          hint="Action when you swipe a message row right → left."
-          prefKey="swipeLeft"
-          options={[
-            { value: 'read', label: 'Toggle read' },
-            { value: 'delete', label: 'Delete' },
-            { value: 'none', label: 'Off' },
-          ]}
-        />
-      </Group>
-    </>
-  );
-}
-
-/** Remote images, conversation grouping and when a message counts as read. */
-function ReadingSection() {
-  const { conversationView } = usePrefs();
-  return (
-    <>
-      <Group title="Images">
-        <ToggleRow
-          label="Block remote images"
-          hint="Hide tracking pixels until you tap “Show images” on a message. Trusted senders load automatically."
-          prefKey="blockRemoteImages"
-        />
-        <TrustedImageDomains />
-      </Group>
-
-      <Group title="Conversations">
-        <ToggleRow
-          label="Conversation view"
-          hint="Group a message and its replies into one conversation, in lists and the reader."
-          prefKey="conversationView"
-        />
-        {conversationView && (
-          <ToggleRow
-            label="Newest message on top"
-            hint="Show the most recent message at the top of a conversation (off = oldest first)."
-            prefKey="newestMessageFirst"
-          />
-        )}
-      </Group>
-
-      <Group title="Marking read">
-        <SelectRow
-          label="Mark as read on open"
-          hint="When opening a message should it count as read."
-          prefKey="markReadSeconds"
-          options={[
-            { value: -1, label: 'Never' },
-            { value: 0, label: 'Immediately' },
-            { value: 2, label: 'After 2s' },
-            { value: 5, label: 'After 5s' },
-            { value: 10, label: 'After 10s' },
-          ]}
-        />
-      </Group>
-    </>
-  );
-}
-
-/** Undo-send window, which account a fresh compose uses, and the signature. */
-function ComposingSection({ accounts }: { accounts: AccountDto[] | undefined }) {
-  const { signature } = usePrefs();
-  const { undoSendSeconds } = useServerSettings();
-  return (
-    <>
-      <Group title="Sending">
-        <ChoiceRow
-          label="Undo send"
-          hint="Hold a sent message this long (cancelable) before it goes out. The send commits on the server even if you close the app."
-          value={undoSendSeconds}
-          onSelect={(seconds) => void updateServerSettings({ undoSendSeconds: seconds })}
-          options={[
-            { value: 0, label: 'Off' },
-            { value: 5, label: '5s' },
-            { value: 10, label: '10s' },
-            { value: 20, label: '20s' },
-            { value: 30, label: '30s' },
-          ]}
-        />
-        {(accounts?.length ?? 0) > 1 && (
-          <SelectRow
-            label="Default account"
-            hint="Which account a fresh compose sends from. Replies keep the account their mail arrived on."
-            prefKey="defaultComposeAccountId"
-            options={[
-              { value: '', label: 'Automatic' },
-              ...(accounts ?? []).map((a) => ({
-                value: a.id,
-                label: a.displayName || a.email,
-              })),
-            ]}
-          />
-        )}
-      </Group>
-
-      <Group title="Signature">
-        <ToggleRow
-          label="Append signature"
-          hint="Add your signature to the bottom of new messages."
-          prefKey="signatureEnabled"
-        />
-        <div className="px-4 py-3">
-          <label className="mb-2 block text-[15px]">Signature</label>
-          <textarea
-            value={signature}
-            onChange={(e) => setPref('signature', e.target.value)}
-            rows={4}
-            placeholder="Lars Gjessing&#10;Sent from maily"
-            className="w-full resize-none rounded-lg border border-border bg-surface px-3 py-2 text-sm outline-none placeholder:text-faint"
-          />
-        </div>
-      </Group>
-    </>
-  );
-}
-
-/**
- * Mail rules: every per-sender / per-domain rule with what it does and how often it has fired,
- * an enable switch, and the add/edit sheet (which also deletes). Server-side state, so the list
- * is fetched when the section opens rather than kept in prefs.
- */
-function RulesSection({ accounts }: { accounts: AccountDto[] | undefined }) {
-  const [rules, setRules] = useState<MailRule[] | null>(null);
-  const [failed, setFailed] = useState(false);
-  // undefined = closed, null = new rule.
-  const [editing, setEditing] = useState<MailRule | null | undefined>(undefined);
-
-  const load = () =>
-    api.rules
-      .list()
-      .then((r) => {
-        setRules(r);
-        setFailed(false);
-      })
-      .catch(() => setFailed(true));
-
-  useEffect(() => {
-    void load();
-  }, []);
-
-  // Optimistic; the server's copy replaces it, and a refusal puts the old one back.
-  const setEnabled = async (rule: MailRule, enabled: boolean) => {
-    const patch = (next: MailRule) =>
-      setRules((list) => list?.map((r) => (r.id === next.id ? next : r)) ?? list);
-    patch({ ...rule, enabled });
-    try {
-      patch(await api.rules.setEnabled(rule.id, enabled));
-    } catch (e) {
-      patch(rule);
-      showNotice(ruleErrorMessage(e) || 'Couldn’t update the rule');
-    }
-  };
-
-  const accountName = (id: string) => {
-    const a = accounts?.find((x) => x.id === id);
-    return a ? a.displayName || a.email : 'one account';
-  };
-
-  return (
-    <>
-      <Group note="Rules act on new mail as it reaches your inbox, on every device. When rules disagree, an address rule wins over a domain rule. Block a sender from a message’s ⋯ menu, or add a rule here.">
-        {rules === null ? (
-          <p className="px-4 py-3 text-sm text-faint">
-            {failed ? 'Couldn’t load your rules.' : 'Loading…'}
-          </p>
-        ) : rules.length === 0 ? (
-          <p className="px-4 py-3 text-sm text-faint">No rules yet.</p>
-        ) : (
-          <ul>
-            {rules.map((r) => (
-              <li key={r.id} className="flex items-center gap-3 pr-4">
-                <button
-                  onClick={() => setEditing(r)}
-                  className={`min-w-0 flex-1 py-3 pl-4 text-left active:bg-surface-2 ${r.enabled ? '' : 'opacity-50'}`}
-                >
-                  <span className="flex min-w-0 items-baseline gap-2">
-                    <span className="truncate text-[15px]">{r.matchValue}</span>
-                    {r.matchKind === 'domain' && (
-                      <span className="shrink-0 text-xs text-faint">domain</span>
-                    )}
-                  </span>
-                  <span className="mt-0.5 block truncate text-xs text-muted">
-                    {describeActions(r)}
-                    {r.accountId && ` · ${accountName(r.accountId)}`}
-                  </span>
-                  <span className="mt-0.5 block text-xs text-faint tabular-nums">
-                    {r.hits > 0
-                      ? `${r.hits.toLocaleString()} message${r.hits === 1 ? '' : 's'} · last ${timeAgo(r.lastHitAt)}`
-                      : 'Hasn’t matched anything yet'}
-                  </span>
-                </button>
-                <button
-                  onClick={() => void setEnabled(r, !r.enabled)}
-                  role="switch"
-                  aria-checked={r.enabled}
-                  aria-label={`${r.enabled ? 'Turn off' : 'Turn on'} rule for ${r.matchValue}`}
-                  className="flex shrink-0 py-3"
-                >
-                  <Switch on={r.enabled} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <button
-          onClick={() => setEditing(null)}
-          className="flex w-full items-center gap-2 border-t border-border px-4 py-3 text-left text-[15px] text-accent active:bg-surface-2"
-        >
-          <PlusIcon className="size-5" />
-          Add rule
-        </button>
-      </Group>
-
-      {editing !== undefined && (
-        <RuleEditor
-          rule={editing}
-          onClose={() => setEditing(undefined)}
-          onSaved={() => void load()}
-          onDeleted={(id) => setRules((list) => list?.filter((r) => r.id !== id) ?? list)}
-        />
-      )}
-    </>
-  );
-}
-
-/** CardDAV books to sync, and the CalDAV calendar new events land in. */
-function ContactsSection() {
-  return (
-    <>
-      <Group
-        title="Address books"
-        note="Turn a book on to sync its contacts and show them in the picker. New contacts are saved to the default book."
-      >
-        <AddressBooks />
-      </Group>
-
-      <Group
-        title="Calendars"
-        note="“Add to calendar” in the reader saves events to the default calendar unless you pick another one in the form."
-      >
-        <Calendars />
-      </Group>
-    </>
-  );
-}
-
-/**
- * Background-notification opt-in. One toggle, two transports underneath: Web Push on
- * the browser/PWA, and in the Android APK a background check the app runs itself (whose
- * WebView has no Push API — see api/push.ts). The iOS install prerequisite only applies
- * to the Web Push path.
- *
- * The APK's transport is worth one line of explanation to the user, because it is the
- * one thing about it that is visible: mail is checked every few minutes rather than the
- * instant it arrives. Saying so beats leaving a delay to be discovered and read as
- * "notifications are broken".
- */
-function NotificationsSection() {
-  const [state, setState] = useState(pushState());
-  const [busy, setBusy] = useState(false);
-  // Why an enable attempt didn't take (permission declined, server not configured…).
-  // Cleared on the next attempt, so it never outlives the situation it describes.
-  const [failure, setFailure] = useState<string | null>(null);
-  // Show the manual "Add to Home Screen" guidance on iOS Safari (not yet installed):
-  // Apple blocks programmatic install prompts and Web Push needs the installed PWA.
-  // The Android APK registers natively, so it never needs this.
-  const showIosInstall = isIos() && !isStandalone() && !isNativeAndroid();
-
-  async function toggleNotifications() {
-    setBusy(true);
-    setFailure(null);
-    try {
-      if (state === 'granted') {
-        await disablePush();
-        // Permission itself can't be revoked programmatically; reflect unsubscribe.
-        setState(pushState());
-      } else {
-        const result = await enablePush();
-        setState(result.ok ? 'granted' : pushState());
-        if (!result.ok && result.reason) setFailure(result.reason);
-      }
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Group
-      note={
-        failure ??
-        (state === 'denied' ? 'Notifications are blocked in your browser settings.' : undefined)
-      }
-    >
-      {showIosInstall && (
-        <div className="px-4 py-3">
-          <p className="text-[15px]">Install maily on your Home Screen</p>
-          <p className="mt-1 text-xs text-faint">
-            Background notifications on iPhone/iPad need the app installed. In Safari, tap the Share
-            button, then “Add to Home Screen”. Open maily from the new icon and enable notifications
-            here.
-          </p>
-        </div>
-      )}
-      {showIosInstall ? null : state === 'unsupported' ? (
-        <p className="px-4 py-3 text-sm text-faint">
-          Background notifications aren’t supported here. On iOS, install the app to your Home
-          Screen first.
-        </p>
-      ) : (
-        <button
-          onClick={toggleNotifications}
-          disabled={busy || state === 'denied'}
-          className="flex w-full items-center justify-between px-4 py-3 text-left active:bg-surface-2 disabled:opacity-50"
-        >
-          <span className="text-[15px]">Background notifications</span>
-          <span className="text-sm text-accent">
-            {state === 'granted' ? 'On' : state === 'denied' ? 'Blocked' : 'Enable'}
-          </span>
-        </button>
-      )}
-      {state === 'granted' && isNativeAndroid() && (
-        <p className="border-t border-line px-4 py-3 text-xs text-faint">
-          Maily checks for new mail every few minutes in the background — more often while the
-          screen is on. Nothing runs in between, so the app doesn’t need a permanent notification in
-          your shade.
-        </p>
-      )}
-    </Group>
-  );
-}
-
-/**
- * Per-account IMAP state and the enrichment queue. Both drift as the worker processes
- * mail, so this polls — but only while the section is open, which is a direct win from
- * the drill-down: Settings used to poll both endpoints every 5s whatever you came for.
- */
-function SyncSection() {
-  const [sync, setSync] = useState<AccountSyncStatusDto[] | null>(null);
-  const [enrich, setEnrich] = useState<EnrichmentStatusDto | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    const load = () => {
-      api
-        .syncStatus()
-        .then((s) => alive && setSync(s))
-        .catch(() => undefined);
-      api
-        .enrichmentStatus()
-        .then((e) => alive && setEnrich(e))
-        .catch(() => undefined);
-    };
-    load();
-    const t = setInterval(load, 5000);
-    return () => {
-      alive = false;
-      clearInterval(t);
-    };
-  }, []);
-
-  return (
-    <>
-      <Group
-        title="Sync"
-        note={
-          <>
-            {sync && sync.length > 0 && (
-              <p>
-                Local storage used:{' '}
-                <span className="font-medium text-fg">
-                  {humanBytes(sync.reduce((sum, a) => sum + (a.contentBytes ?? 0), 0))}
-                </span>
-              </p>
-            )}
-            <p className="pt-2">
-              Counts are messages cached locally per folder. This is on-disk size here — archived
-              message sources plus message bodies and any downloaded attachments — not your
-              mailbox’s server-side total. It’s normally far smaller because attachments are fetched
-              on demand, and older mail stays on the server until you open it.
-            </p>
-          </>
-        }
-      >
-        {sync === null ? (
-          <p className="px-4 py-3 text-sm text-faint">Loading…</p>
-        ) : sync.length === 0 ? (
-          <p className="px-4 py-3 text-sm text-faint">No active sync engines.</p>
-        ) : (
-          sync.map((acc) => {
-            // "Syncing" until every folder has completed its first pass; once all
-            // are synced and the IDLE link is up, the account is unambiguously
-            // caught up. Offline trumps both.
-            const syncing = acc.folders.some((f) => !f.synced);
-            const status = !acc.connected
-              ? { dot: 'bg-faint', label: 'Offline' }
-              : syncing
-                ? { dot: 'bg-amber-500 animate-pulse', label: 'Syncing…' }
-                : { dot: 'bg-green-500', label: 'Up to date' };
-            return (
-              <div key={acc.accountId} className="px-4 py-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="min-w-0 truncate text-[15px]">{acc.email}</span>
-                  <span className="flex shrink-0 items-center gap-1.5 text-xs">
-                    <span className={`size-2 rounded-full ${status.dot}`} />
-                    {status.label}
-                  </span>
-                </div>
-                <p className="mt-0.5 text-xs text-faint">
-                  {acc.connected && !syncing
-                    ? `Synced ${timeAgo(acc.lastSyncAt)}`
-                    : `Last sync ${timeAgo(acc.lastSyncAt)}`}
-                  {` · ${humanBytes(acc.contentBytes)}`}
-                </p>
-                <ul className="mt-2 space-y-0.5">
-                  {acc.folders
-                    .filter((f) => f.cached > 0 || f.synced)
-                    .map((f) => (
-                      <li
-                        key={f.id}
-                        className="flex items-center justify-between gap-2 text-xs text-muted"
-                      >
-                        <span className="min-w-0 truncate capitalize">{f.name}</span>
-                        <span className="shrink-0 tabular-nums text-faint">
-                          {f.cached.toLocaleString()}
-                          {!f.synced && ' · syncing…'}
-                        </span>
-                      </li>
-                    ))}
-                </ul>
-              </div>
-            );
-          })
-        )}
-      </Group>
-
-      <EnrichmentGroup status={enrich} />
-    </>
-  );
-}
-
-/** The browser's offline cache, the server's sync window, and detach-to-local. */
-function StorageSection({
-  accounts,
-  config,
-}: {
-  accounts: AccountDto[] | undefined;
-  config: ServerConfigDto | null;
-}) {
-  const [confirmClear, setConfirmClear] = useState(false);
-
-  async function clearCache() {
-    await cache.delete();
-    location.reload();
-  }
-
-  return (
-    <>
-      <Group
-        title="Offline cache"
-        note={
-          <>
-            This only clears mail stored in <strong>this browser</strong>. It does{' '}
-            <strong>not</strong> touch the server or your Local archive below — everything
-            re-downloads from the server on reload. The one thing it can’t bring back is mail that
-            was already purged from the server itself.
-          </>
-        }
-      >
-        <SelectRow
-          label="Keep on this device"
-          hint="How long mail stays in this browser’s offline cache before it’s evicted."
-          prefKey="clientCacheDays"
-          options={[
-            { value: 7, label: '7 days' },
-            { value: 30, label: '30 days' },
-            { value: 90, label: '90 days' },
-            { value: 365, label: '1 year' },
-          ]}
-        />
-        <div className="flex items-center justify-between gap-4 px-4 py-3">
-          <span className="min-w-0">
-            <span className="block text-[15px]">Server cache window</span>
-            <span className="mt-0.5 block text-xs text-faint">
-              How far back the server syncs into its local archive (set on the server).
-            </span>
-          </span>
-          <span className="shrink-0 text-sm text-faint">
-            {config ? windowLabel(config.cacheWindowDays) : '…'}
-          </span>
-        </div>
-        <button
-          onClick={() => setConfirmClear(true)}
-          className="w-full px-4 py-3 text-left text-[15px] active:bg-surface-2"
-        >
-          Clear local cache
-        </button>
-      </Group>
-
-      <DetachSection accounts={accounts ?? []} />
-
-      <ConfirmDialog
-        open={confirmClear}
-        title="Clear local cache?"
-        message="This wipes only the copy of mail stored in this browser — the server and your Local archive are untouched, and everything re-downloads on reload. Safe to do anytime."
-        confirmLabel="Clear cache"
-        danger
-        onConfirm={() => {
-          setConfirmClear(false);
-          void clearCache();
-        }}
-        onCancel={() => setConfirmClear(false)}
+      <InfoRow
+        label="Installed version"
+        hint={[status, updateText].filter(Boolean).join(' · ') || undefined}
+        trailing={version || '…'}
       />
-    </>
+      {update.phase === 'downloading' && (
+        <div className="px-4 pb-2">
+          <progress className="w-full accent-accent" max={100} value={update.percent} />
+        </div>
+      )}
+      {updater && (
+        <div className="flex flex-wrap gap-2 px-4 pb-2.5 pt-1">
+          <button
+            type="button"
+            disabled={isBusy(update)}
+            onClick={() => void updater.check(true)}
+            className={TONAL_BUTTON}
+          >
+            Check for updates
+          </button>
+          {canUpdate && (
+            <button type="button" onClick={() => void updater.install()} className={PRIMARY_BUTTON}>
+              Update
+            </button>
+          )}
+          {update.phase === 'needsPermission' && (
+            <button
+              type="button"
+              onClick={() => void updater.openInstallSettings()}
+              className={PRIMARY_BUTTON}
+            >
+              Allow installing
+            </button>
+          )}
+        </div>
+      )}
+      <label className="block px-4 py-2.5">
+        <span className="mb-1.5 block text-base">Maily server address</span>
+        <div className="flex gap-2">
+          <input
+            type="url"
+            inputMode="url"
+            autoComplete="url"
+            value={serverUrl}
+            onChange={(event) => setServerUrl(event.target.value)}
+            placeholder="https://mail.example.com"
+            className="min-w-0 flex-1 rounded-xl border border-border bg-surface px-3 py-2 text-[15px] outline-none focus:border-accent"
+          />
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => void save()}
+            className={TONAL_BUTTON}
+          >
+            Apply
+          </button>
+        </div>
+      </label>
+    </SettingsGroup>
   );
 }
 
@@ -1435,23 +1434,20 @@ function SystemSection({ config }: { config: ServerConfigDto | null }) {
   const stale = !!config && config.buildId !== __BUILD_ID__;
   return (
     <>
-      {/* About: the bundled build id is what the service worker is actually serving —
+      {/* The bundled build id is what the service worker is actually serving —
           comparing it against the server's proves whether an update has landed here. */}
-      <Group title="About">
-        <div className="px-4 py-3 text-xs text-faint">
-          <p>
-            maily · build <span className="font-mono">{__BUILD_ID__}</span> ·{' '}
-            {new Date(__BUILT_AT__).toLocaleString()}
-          </p>
-          {stale && (
-            <p className="mt-1 text-accent">
-              Server is on build <span className="font-mono">{config.buildId}</span> — an app update
-              is waiting.
-            </p>
-          )}
-          <UpdateButton pending={stale} />
-        </div>
-      </Group>
+      <SettingsGroup title="About">
+        <InfoRow
+          label="Maily"
+          hint={
+            <>
+              Build <span className="font-mono">{__BUILD_ID__}</span> ·{' '}
+              {new Date(__BUILT_AT__).toLocaleString()}
+            </>
+          }
+        />
+        <UpdateRow pending={stale} serverBuild={config?.buildId} />
+      </SettingsGroup>
 
       {isNativeAndroid() && <NativeAndroidGroup />}
     </>
@@ -1460,11 +1456,29 @@ function SystemSection({ config }: { config: ServerConfigDto | null }) {
 
 /* ------------------------------------------------------------------ shell */
 
+const SECTION_ICONS: Record<SettingsSectionId, ComponentType<SVGProps<SVGSVGElement>>> = {
+  accounts: MailIcon,
+  appearance: PaletteIcon,
+  list: ListIcon,
+  reading: MailOpenIcon,
+  composing: PencilIcon,
+  rules: FilterIcon,
+  contacts: UsersIcon,
+  notifications: BellIcon,
+  privacy: ShieldIcon,
+  sync: RefreshIcon,
+  storage: DatabaseIcon,
+  system: InfoIcon,
+};
+
 /**
- * Settings, grouped by task instead of stacked in one scroll (see
- * `ui/settingsSections.ts`). A phone shows the section menu and drills into one at a
- * time — Android's Back pops the drill first, like every other overlay in the app —
- * while a wide window keeps the menu as a sidebar beside the open section.
+ * Settings, grouped by task (see `ui/settingsSections.ts`). A phone shows the section
+ * menu and drills into one at a time — Android's Back pops the drill first, like every
+ * other overlay in the app — while a wide window keeps the menu as a sidebar beside the
+ * open section.
+ *
+ * The open section is kept in `?section=` (replaced, not pushed), so coming back from a
+ * screen opened out of Settings — the local archive — lands on the section it came from.
  *
  * Only the open section is mounted, so a section's fetches and polling start when it
  * is reached and stop when it is left.
@@ -1473,7 +1487,7 @@ export function Settings() {
   const navigate = useNavigate();
   const accounts = useAccounts();
   const wide = useMediaQuery('(min-width: 768px)');
-  const [section, setSection] = useState<SettingsSectionId | null>(null);
+  const [params, setParams] = useSearchParams();
   const [config, setConfig] = useState<ServerConfigDto | null>(null);
 
   // Server config is static for the session — fetch once, shared by Storage and System.
@@ -1488,7 +1502,9 @@ export function Settings() {
     };
   }, []);
 
-  const opened = settingsSection(section);
+  const opened = settingsSection(params.get('section'));
+  const setSection = (id: SettingsSectionId | null) =>
+    setParams(id ? { section: id } : {}, { replace: true });
   // A wide window always has a section on screen; a phone starts on the bare menu.
   const current = opened ?? (wide ? (SETTINGS_SECTIONS[0] ?? null) : null);
   const drilled = !wide && opened !== null;
@@ -1498,9 +1514,7 @@ export function Settings() {
 
   return (
     <div className={`flex h-full flex-col ${GUTTER}`}>
-      <header
-        className={`${SETTINGS_COLUMN} safe-top sticky top-0 z-10 border-b border-border bg-bg ${wide ? 'min-[72rem]:border-x' : ''}`}
-      >
+      <header className={`${SETTINGS_COLUMN} safe-top sticky top-0 z-10 bg-bg`}>
         <div className="flex items-center gap-1 px-2 py-2">
           <button
             onClick={() => (drilled ? setSection(null) : navigate(-1))}
@@ -1509,38 +1523,48 @@ export function Settings() {
           >
             <BackIcon />
           </button>
-          <h1 className="flex-1 truncate text-lg font-semibold">
+          <h1 className="flex-1 truncate text-lg font-medium">
             {drilled && opened ? opened.label : 'Settings'}
           </h1>
         </div>
       </header>
 
-      <div
-        className={`${SETTINGS_COLUMN} flex min-h-0 flex-1 bg-bg ${wide ? 'min-[72rem]:border-x min-[72rem]:border-border' : ''}`}
-      >
+      <div className={`${SETTINGS_COLUMN} flex min-h-0 flex-1 bg-bg`}>
         {!drilled && (
           <nav
             aria-label="Settings sections"
             className={`overflow-y-auto no-scrollbar ${
-              wide ? 'w-72 shrink-0 border-r border-border py-2' : 'flex-1 py-2'
+              wide ? 'w-72 shrink-0 px-2 py-1' : 'flex-1 py-1'
             }`}
           >
-            {SETTINGS_SECTIONS.map((s) => (
-              <button
-                key={s.id}
-                onClick={() => setSection(s.id)}
-                aria-current={current?.id === s.id ? 'page' : undefined}
-                className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left active:bg-surface-2 ${
-                  wide && current?.id === s.id ? 'bg-surface-2' : ''
-                }`}
-              >
-                <span className="min-w-0">
-                  <span className="block text-[15px]">{s.label}</span>
-                  <span className="mt-0.5 block text-xs text-faint">{s.hint}</span>
-                </span>
-                {!wide && <ChevronRightIcon className="size-5 shrink-0 text-faint" />}
-              </button>
-            ))}
+            {SETTINGS_SECTIONS.map((s) => {
+              const Icon = SECTION_ICONS[s.id];
+              const active = wide && current?.id === s.id;
+              return (
+                <button
+                  key={s.id}
+                  onClick={() => setSection(s.id)}
+                  aria-current={current?.id === s.id ? 'page' : undefined}
+                  className={`flex w-full items-center gap-4 text-left ${
+                    wide
+                      ? `rounded-full px-4 py-2.5 ${active ? 'bg-tonal text-on-tonal' : 'active:bg-surface-2'}`
+                      : 'px-4 py-2.5 active:bg-surface-2'
+                  }`}
+                >
+                  <Icon className={`size-5 shrink-0 ${active ? 'text-on-tonal' : 'text-muted'}`} />
+                  {wide ? (
+                    <span className="min-w-0 flex-1 truncate text-[15px] font-medium">
+                      {s.label}
+                    </span>
+                  ) : (
+                    <>
+                      <RowText label={s.label} hint={s.hint} />
+                      <ChevronRightIcon className="size-5 shrink-0 text-faint" />
+                    </>
+                  )}
+                </button>
+              );
+            })}
           </nav>
         )}
 
@@ -1549,6 +1573,7 @@ export function Settings() {
             {/* Capped so a wide window doesn't stretch rows and hint text across the
                 whole pane; a no-op at phone widths. */}
             <div className={NARROW_COLUMN}>
+              {wide && <h2 className="px-4 pb-1 pt-3 text-xl font-medium">{current.label}</h2>}
               {current.id === 'accounts' && <AccountsSection accounts={accounts} />}
               {current.id === 'appearance' && <AppearanceSection />}
               {current.id === 'list' && <ListSection />}
@@ -1557,8 +1582,9 @@ export function Settings() {
               {current.id === 'rules' && <RulesSection accounts={accounts} />}
               {current.id === 'contacts' && <ContactsSection />}
               {current.id === 'notifications' && <NotificationsSection />}
-              {current.id === 'sync' && <SyncSection />}
-              {current.id === 'storage' && <StorageSection accounts={accounts} config={config} />}
+              {current.id === 'privacy' && <PrivacySection />}
+              {current.id === 'sync' && <SyncSection accounts={accounts} />}
+              {current.id === 'storage' && <StorageSection config={config} />}
               {current.id === 'system' && <SystemSection config={config} />}
             </div>
           </main>

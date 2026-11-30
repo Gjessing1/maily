@@ -500,7 +500,7 @@ function LinkDialog({
             type="button"
             onClick={onConfirm}
             disabled={!draft.url.trim()}
-            className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-white active:scale-95 disabled:opacity-40"
+            className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-on-accent active:scale-95 disabled:opacity-40"
           >
             Insert
           </button>

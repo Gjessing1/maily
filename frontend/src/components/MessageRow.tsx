@@ -13,10 +13,11 @@ const LONG_PRESS_MS = 450;
 
 /** Background colour + icon shown behind the row while swiping in a given direction. */
 function swipeReveal(action: SwipeAction, seen: boolean) {
-  if (action === 'delete') return { bg: 'bg-danger', icon: <TrashIcon className="size-5" /> };
+  if (action === 'delete')
+    return { bg: 'bg-danger text-white', icon: <TrashIcon className="size-5" /> };
   if (action === 'read')
     return {
-      bg: 'bg-accent',
+      bg: 'bg-accent text-on-accent',
       icon: seen ? <MailIcon className="size-5" /> : <MailOpenIcon className="size-5" />,
     };
   return null;
@@ -210,14 +211,14 @@ export function MessageRow({
     <div className="group relative overflow-hidden">
       {rightReveal && (
         <div
-          className={`absolute inset-y-0 left-0 flex items-center gap-1.5 px-5 text-white ${rightReveal.bg}`}
+          className={`absolute inset-y-0 left-0 flex items-center gap-1.5 px-5 ${rightReveal.bg}`}
         >
           {rightReveal.icon}
         </div>
       )}
       {leftReveal && (
         <div
-          className={`absolute inset-y-0 right-0 flex items-center gap-1.5 px-5 text-white ${leftReveal.bg}`}
+          className={`absolute inset-y-0 right-0 flex items-center gap-1.5 px-5 ${leftReveal.bg}`}
         >
           {leftReveal.icon}
         </div>
@@ -248,7 +249,7 @@ export function MessageRow({
               aria-checked={checked}
               aria-label="Deselect"
               onClick={onAvatarClick}
-              className="mt-0.5 flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 border-accent bg-accent text-white transition-colors"
+              className="mt-0.5 flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 border-accent bg-accent text-on-accent transition-colors"
             >
               <CheckIcon className="size-5" />
             </div>

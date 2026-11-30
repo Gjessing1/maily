@@ -257,7 +257,7 @@ export function AddToCalendar({ messageId, onClose }: Props) {
                       aria-pressed={i === draftIdx}
                       className={`rounded-full px-2.5 py-1 text-xs ${
                         i === draftIdx
-                          ? 'bg-accent text-white'
+                          ? 'bg-accent text-on-accent'
                           : 'bg-surface-2 text-faint active:bg-surface-3'
                       }`}
                     >
@@ -381,7 +381,7 @@ export function AddToCalendar({ messageId, onClose }: Props) {
           <button
             onClick={save}
             disabled={busy || loading || noCalendars}
-            className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+            className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-on-accent disabled:opacity-50"
           >
             {added ? 'Added' : busy ? 'Adding…' : 'Add event'}
           </button>

@@ -611,7 +611,7 @@ export function Compose() {
             <button
               onClick={() => void send()}
               disabled={!canSend}
-              className="flex items-center gap-2 rounded-l-full bg-accent px-4 py-2 text-sm font-medium text-white transition active:scale-95 disabled:opacity-40"
+              className="flex items-center gap-2 rounded-l-full bg-accent px-4 py-2 text-sm font-medium text-on-accent transition active:scale-95 disabled:opacity-40"
             >
               {sending ? (
                 <Spinner className="border-white/70 size-4" />
@@ -628,7 +628,7 @@ export function Compose() {
               }}
               disabled={!canSend}
               aria-label="Send later"
-              className="flex items-center rounded-r-full border-l border-white/25 bg-accent px-2 py-2 text-white transition active:scale-95 disabled:opacity-40"
+              className="flex items-center rounded-r-full border-l border-on-accent/25 bg-accent px-2 py-2 text-on-accent transition active:scale-95 disabled:opacity-40"
             >
               <ClockIcon className="size-4" />
             </button>
@@ -661,7 +661,7 @@ export function Compose() {
                       setScheduleOpen(false);
                       void send(ms);
                     }}
-                    className="rounded-full bg-accent px-3 py-1.5 text-sm font-medium text-white active:scale-95"
+                    className="rounded-full bg-accent px-3 py-1.5 text-sm font-medium text-on-accent active:scale-95"
                   >
                     Schedule
                   </button>

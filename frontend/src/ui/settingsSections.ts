@@ -22,6 +22,7 @@ export type SettingsSectionId =
   | 'rules'
   | 'contacts'
   | 'notifications'
+  | 'privacy'
   | 'sync'
   | 'storage'
   | 'system';
@@ -36,14 +37,10 @@ export interface SettingsSection {
 
 /** Every settings section, in the order Settings presents them. */
 export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
-  {
-    id: 'accounts',
-    label: 'Accounts & folders',
-    hint: 'Mailboxes, label visibility and locking the app',
-  },
+  { id: 'accounts', label: 'Accounts & folders', hint: 'Mailboxes, folder menu and labels' },
   { id: 'appearance', label: 'Appearance', hint: 'Theme, reading pane and date format' },
   { id: 'list', label: 'Message list', hint: 'Ordering, page size and swipe actions' },
-  { id: 'reading', label: 'Reading', hint: 'Remote images, conversations and mark-as-read' },
+  { id: 'reading', label: 'Reading', hint: 'Conversations and mark as read' },
   { id: 'composing', label: 'Composing', hint: 'Undo send, default account and signature' },
   { id: 'rules', label: 'Rules', hint: 'Blocked senders and what happens to new mail' },
   {
@@ -52,12 +49,18 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     hint: 'Address books and where events are saved',
   },
   { id: 'notifications', label: 'Notifications', hint: 'Background alerts when new mail arrives' },
-  { id: 'sync', label: 'Sync & enrichment', hint: 'Per-account status and the enrichment queue' },
-  { id: 'storage', label: 'Storage', hint: 'Offline cache, server window and the local archive' },
+  { id: 'privacy', label: 'Privacy & security', hint: 'Remote images and locking the app' },
+  { id: 'sync', label: 'Sync & enrichment', hint: 'Account status and the enrichment queue' },
+  {
+    id: 'storage',
+    label: 'Storage',
+    hint: 'Device cache, server retention and the local archive',
+  },
   { id: 'system', label: 'System', hint: 'Build, updates and the Android app' },
 ];
 
-/** The section with this id, or null — used to resolve the currently open one. */
-export function settingsSection(id: SettingsSectionId | null): SettingsSection | null {
+/** The section with this id, or null — used to resolve the currently open one. Accepts
+ * any string so a `?section=` query value can be passed straight in. */
+export function settingsSection(id: string | null): SettingsSection | null {
   return SETTINGS_SECTIONS.find((s) => s.id === id) ?? null;
 }
