@@ -1,9 +1,8 @@
 /**
  * Generate the PWA / favicon set with no image dependencies — raw PNG via zlib.
  *
- * Style mirrors the sibling nodecal app (flat shapes, rounded square, blue
- * palette) but in a mailbox idiom: a white envelope with a darker-blue flap on
- * the brand-blue rounded square. Edges are anti-aliased by 4×4 supersampling.
+ * A flat envelope with a dark flap on a rounded square. Edges are anti-aliased
+ * by 4×4 supersampling.
  * The canonical artwork also lives as `public/icons/icon.svg` (used as the
  * crisp SVG favicon); keep the two in sync if you tweak the proportions.
  *
@@ -17,10 +16,10 @@ import { fileURLToPath } from 'node:url';
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'icons');
 mkdirSync(OUT, { recursive: true });
 
-// nodecal-style blue palette.
-const BLUE = [0x25, 0x63, 0xeb]; // #2563eb brand / background
-const DARK = [0x1e, 0x40, 0xaf]; // #1e40af envelope flap
-const WHITE = [0xff, 0xff, 0xff]; // envelope body
+const BACKGROUND = [0x35, 0x4b, 0x65, 0xff]; // #354B65
+const FLAP = [0x22, 0x36, 0x4d, 0xff]; // #22364D
+const BODY = [0xf3, 0xf5, 0xf7, 0xff]; // #F3F5F7
+const BADGE = [0xff, 0xff, 0xff, 0xff];
 const CLEAR = [0, 0, 0, 0]; // transparent
 
 const CRC_TABLE = (() => {
@@ -91,18 +90,18 @@ function sampleColor(x, y, size, { maskable, badge }) {
   const apexY = by0 + (by1 - by0) * 0.54;
   const inFlap = inTriangle(x, y, bx0, by0, bx1, by0, s / 2, apexY);
 
-  if (badge) return inBody && !inFlap ? [...WHITE, 0xff] : CLEAR;
+  if (badge) return inBody && !inFlap ? BADGE : CLEAR;
 
   // Background: full-bleed for maskable, rounded square otherwise.
   let col;
   if (maskable) {
-    col = [...BLUE, 0xff];
+    col = BACKGROUND;
   } else {
     const inBg = sdRoundBox(x, y, s / 2, s / 2, s / 2, s / 2, s * 0.22) <= 0;
-    col = inBg ? [...BLUE, 0xff] : CLEAR;
+    col = inBg ? BACKGROUND : CLEAR;
   }
-  if (inBody) col = [...WHITE, 0xff];
-  if (inBody && inFlap) col = [...DARK, 0xff];
+  if (inBody) col = BODY;
+  if (inBody && inFlap) col = FLAP;
   return col;
 }
 
