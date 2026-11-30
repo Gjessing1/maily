@@ -78,24 +78,24 @@
   background-color: hsl(var(--hue) 33% 30%);
   color: hsl(var(--hue) 85% 88%);
 }
-/* Small solid marker (drawer account headers): the same hue as the account's chip. */
-.tonal-dot {
-  background-color: hsl(var(--hue) 40% 62%);
+/* Tinted glyph (drawer account rows): the same hue as the account's chip. */
+.tonal-ink {
+  color: hsl(var(--hue) 40% 66%);
 }
 .tonal-chip {
-  background-color: hsl(var(--hue) 23% 24%);
-  color: hsl(var(--hue) 51% 80%);
+  background-color: hsl(var(--hue) 18% 23%);
+  color: hsl(var(--hue) 40% 78%);
 }
 :root[data-theme='light'] .tonal-avatar {
   background-color: hsl(var(--hue) 55% 88%);
   color: hsl(var(--hue) 45% 26%);
 }
-:root[data-theme='light'] .tonal-dot {
-  background-color: hsl(var(--hue) 45% 48%);
+:root[data-theme='light'] .tonal-ink {
+  color: hsl(var(--hue) 45% 42%);
 }
 :root[data-theme='light'] .tonal-chip {
-  background-color: hsl(var(--hue) 40% 92%);
-  color: hsl(var(--hue) 35% 32%);
+  background-color: hsl(var(--hue) 30% 93%);
+  color: hsl(var(--hue) 28% 34%);
 }
 
 html,

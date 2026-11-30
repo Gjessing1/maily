@@ -193,8 +193,11 @@ export function MessageRow({
   }
 
   // Right swipe reveals from the left edge; left swipe reveals from the right edge.
-  const rightReveal = rightLive ? swipeReveal(swipeRight, message.seen) : null;
-  const leftReveal = leftLive ? swipeReveal(swipeLeft, message.seen) : null;
+  // Only mounted while the row is actually displaced: at rest they'd sit under the row
+  // and bleed through as coloured slivers wherever its height lands on a fractional
+  // device pixel.
+  const rightReveal = rightLive && dx > 0 ? swipeReveal(swipeRight, message.seen) : null;
+  const leftReveal = leftLive && dx < 0 ? swipeReveal(swipeLeft, message.seen) : null;
 
   // Desktop hover affordance: the trailing action icons sit hidden at rest and fade
   // in on row hover (or keyboard focus-within for a11y). A flagged star stays visible
@@ -233,9 +236,9 @@ export function MessageRow({
           to={to ?? `/m/${message.id}`}
           onClick={onClick}
           onContextMenu={onContextMenu}
-          // The divider is inset to start under the text column (px-4 + avatar + gap),
-          // so rows read as a list without a full-bleed rule cutting the avatars.
-          className={`relative flex min-w-0 flex-1 items-start gap-3 px-4 py-3 transition-colors after:absolute after:bottom-0 after:left-[4.25rem] after:right-0 after:h-px after:bg-border/70 active:bg-surface-2 ${
+          // The divider is inset to start under the text column (px-4 + 36px avatar +
+          // gap), so rows read as a list without a full-bleed rule cutting the avatars.
+          className={`relative flex min-w-0 flex-1 items-start gap-3 px-4 py-2.5 transition-colors after:absolute after:bottom-0 after:left-16 after:right-0 after:h-px after:bg-border/45 active:bg-surface-2 ${
             checked ? 'bg-accent-soft' : selected ? 'bg-surface-2' : ''
           }`}
         >
@@ -245,7 +248,7 @@ export function MessageRow({
               aria-checked={checked}
               aria-label="Deselect"
               onClick={onAvatarClick}
-              className="mt-0.5 flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 border-accent bg-accent text-white transition-colors"
+              className="mt-0.5 flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 border-accent bg-accent text-white transition-colors"
             >
               <CheckIcon className="size-5" />
             </div>
@@ -254,7 +257,7 @@ export function MessageRow({
               role="button"
               aria-label="Select message"
               onClick={onAvatarClick}
-              className="tonal-avatar group/avatar relative mt-0.5 flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-sm font-semibold"
+              className="tonal-avatar group/avatar relative mt-0.5 flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-[13px] font-semibold"
               style={tonalHue(hue)}
             >
               <span className="transition-opacity group-hover/avatar:opacity-0">
@@ -271,7 +274,7 @@ export function MessageRow({
             <div className="flex h-6 items-center gap-2">
               {!message.seen && <span className="size-2 shrink-0 rounded-full bg-unread" />}
               <span
-                className={`truncate text-[15px] leading-6 ${message.seen ? 'text-fg' : 'font-bold text-fg'}`}
+                className={`truncate text-[15px] leading-6 ${message.seen ? 'text-fg' : 'font-semibold text-fg'}`}
               >
                 {name}
               </span>
@@ -324,7 +327,7 @@ export function MessageRow({
                     star: star + fixed-width date form a stable right-hand column. */}
                 {accountTag && (
                   <span
-                    className="tonal-chip max-w-[28vw] truncate rounded-full px-1.5 py-px text-[10px] font-medium leading-4"
+                    className="tonal-chip max-w-[28vw] truncate rounded-full px-1 text-[10px] font-medium leading-4"
                     style={tonalHue(accountTag.hue)}
                     title={accountTag.label}
                   >
@@ -351,17 +354,19 @@ export function MessageRow({
                     />
                   </span>
                 )}
-                <span className="min-w-8 text-right text-xs tabular-nums text-faint">
+                {/* Fixed-width column (fits "28.11.25") so dates right-align in one
+                    line down the list whatever their format. */}
+                <span className="min-w-12 whitespace-nowrap text-right text-xs tabular-nums text-faint">
                   {shortDate(message.receivedAt ?? message.sentAt)}
                 </span>
               </span>
             </div>
 
             <div className="flex items-center gap-1.5">
-              {/* One step lighter than the sender: medium when unread (sender is bold),
-                  regular when read. */}
+              {/* A step below the sender: never bolder than regular, and toned down so
+                  the name leads. Unread keeps a touch more contrast than read. */}
               <span
-                className={`truncate text-sm leading-5 ${message.seen ? 'text-fg/85' : 'font-medium text-fg'}`}
+                className={`truncate text-sm leading-5 ${message.seen ? 'text-fg/75' : 'text-fg/90'}`}
               >
                 {message.subject || '(no subject)'}
               </span>

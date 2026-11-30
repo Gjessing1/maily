@@ -81,13 +81,16 @@ function iconForFolder(f: FolderDto): ComponentType<SVGProps<SVGSVGElement>> {
  * 4px breathing gap for free. The active pill fills with the tonal container.
  */
 const TARGET = 'group mr-3 flex h-11 items-center text-left';
-/** Utility rows sit flush with the group headers; folder rows are indented under theirs. */
+/** Group rows and utilities sit flush left; folder rows are indented under their group. */
 const TARGET_TOP = `${TARGET} ml-3 w-[calc(100%-1.5rem)]`;
 const TARGET_NESTED = `${TARGET} ml-6 w-[calc(100%-2.25rem)]`;
 const PILL =
-  'flex h-10 w-full min-w-0 items-center gap-3 rounded-full px-4 text-[15px] transition-colors';
+  'flex h-10 w-full min-w-0 items-center gap-3 rounded-full px-4 text-sm transition-colors';
 const PILL_IDLE = 'text-fg group-active:bg-surface-3';
 const PILL_ACTIVE = 'bg-tonal font-medium text-on-tonal';
+
+/** Rule between the drawer's three sections (merged views, accounts, utilities). */
+const SECTION_RULE = 'mx-6 my-1.5 h-px bg-border';
 
 /** Roles whose unread count is worth a badge: the inbox and the user's own labels.
  * Sent/Drafts/Trash/Spam unread is noise. */
@@ -138,9 +141,67 @@ function FolderRow({
   );
 }
 
-/** Group header (account / "All accounts"): toggles the group's non-inbox folders. */
-const GROUP_HEADER =
-  'mx-3 flex h-10 w-[calc(100%-1.5rem)] items-center gap-2 rounded-full px-4 text-left text-sm font-medium text-muted active:bg-surface-3';
+/**
+ * A group's own row doubles as its inbox: tapping the label opens that inbox, and the
+ * trailing chevron (a separate target) expands the group's other folders beneath it.
+ * One row per account instead of a heading plus an Inbox row under it.
+ */
+function GroupRow({
+  label,
+  lead,
+  inbox,
+  selectedFolderId,
+  onSelect,
+  unread,
+  collapsed,
+  onToggleCollapse,
+}: {
+  label: string;
+  lead: React.ReactNode;
+  inbox: FolderDto | undefined;
+  selectedFolderId: string | undefined;
+  onSelect: (f: FolderDto) => void;
+  unread: number | undefined;
+  collapsed: boolean;
+  onToggleCollapse: () => void;
+}) {
+  const active = !!inbox && inbox.id === selectedFolderId;
+  return (
+    <div className="mx-3 flex h-11 w-[calc(100%-1.5rem)] items-center">
+      {/* The press highlight follows only the main target, so tapping the chevron
+          doesn't look like it opened the inbox. */}
+      <div
+        className={`flex h-10 w-full min-w-0 items-center rounded-full transition-colors ${
+          active ? PILL_ACTIVE : 'text-fg has-[.group-open:active]:bg-surface-3'
+        }`}
+      >
+        <button
+          onClick={() => inbox && onSelect(inbox)}
+          disabled={!inbox}
+          aria-current={active ? 'page' : undefined}
+          className="group-open flex h-full min-w-0 flex-1 items-center gap-3 pl-4 text-left text-sm"
+        >
+          {lead}
+          <span className="truncate">{label}</span>
+          <UnreadCount n={unread} active={active} />
+        </button>
+        <button
+          onClick={onToggleCollapse}
+          aria-expanded={!collapsed}
+          aria-label={`${collapsed ? 'Show' : 'Hide'} ${label} folders`}
+          className={`flex size-10 shrink-0 items-center justify-center rounded-full active:bg-surface-3 ${
+            active ? 'text-on-tonal' : 'text-faint'
+          }`}
+        >
+          <ChevronDownIcon
+            className={`size-4 transition-transform ${collapsed ? '' : 'rotate-180'}`}
+          />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** Groups are told apart by spacing alone — no rules between accounts. */
 const GROUP = 'pt-0.5 first:pt-0';
 
@@ -204,37 +265,34 @@ function AccountFolders({
     .filter((f) => !hidden.includes(f.id))
     .sort((a, b) => sortKey(a) - sortKey(b) || a.name.localeCompare(b.name));
 
-  // INBOX stays pinned and always visible; collapsing tucks away the rest so a
-  // multi-provider sidebar isn't a wall of icons.
-  const inbox = sorted.filter((f) => f.role === 'inbox');
+  // The group row is the inbox; collapsing tucks away the rest so a multi-provider
+  // sidebar isn't a wall of icons.
+  const inbox = sorted.find((f) => f.role === 'inbox');
   const rest = sorted.filter((f) => f.role !== 'inbox');
 
   return (
     <div className={GROUP}>
-      <button onClick={onToggleCollapse} aria-expanded={!collapsed} className={GROUP_HEADER}>
-        <ChevronDownIcon
-          className={`size-3.5 shrink-0 transition-transform ${collapsed ? '-rotate-90' : ''}`}
-        />
-        {/* Same hue as this account's label on inbox rows (both keyed off the
-            address), so the two read as one colour system. */}
-        <span
-          className="tonal-dot size-2 shrink-0 rounded-full"
-          style={tonalHue(avatarHue(account.email))}
-          aria-hidden="true"
-        />
-        <span className="truncate">{account.email}</span>
-      </button>
-      <ul>
-        {inbox.map((f) => (
-          <FolderRow
-            key={f.id}
-            folder={f}
-            selectedFolderId={selectedFolderId}
-            onSelect={onSelect}
+      <GroupRow
+        label={account.email}
+        // Inbox glyph tinted with this account's hue (the same hue as its label on
+        // inbox rows), so the row reads as "this account's inbox".
+        lead={
+          <InboxIcon
+            className="tonal-ink size-5 shrink-0"
+            style={tonalHue(avatarHue(account.email))}
+            aria-hidden="true"
           />
-        ))}
-        {!collapsed &&
-          rest.map((f) => (
+        }
+        inbox={inbox}
+        selectedFolderId={selectedFolderId}
+        onSelect={onSelect}
+        unread={inbox?.unread}
+        collapsed={collapsed}
+        onToggleCollapse={onToggleCollapse}
+      />
+      {!collapsed && rest.length > 0 && (
+        <ul>
+          {rest.map((f) => (
             <FolderRow
               key={f.id}
               folder={f}
@@ -242,14 +300,15 @@ function AccountFolders({
               onSelect={onSelect}
             />
           ))}
-      </ul>
+        </ul>
+      )}
     </div>
   );
 }
 
 /**
- * Cross-account "All accounts" group: the unified inbox (pinned, always visible)
- * plus every other merged view — Drafts, Sent, Archive, Starred, Spam, Trash, in the
+ * Cross-account merged views: the "All inboxes" row (always visible) plus every
+ * other merged view — Drafts, Sent, Archive, Starred, Spam, Trash, in the
  * same order as an account's folders — tucked under a collapse. The inbox is what's
  * used day-to-day, so the rest stays collapsed by default. Custom labels don't merge
  * across accounts (no shared identity), so they stay under their own account.
@@ -291,21 +350,19 @@ function UnifiedFolders({
   ];
   return (
     <div className={GROUP}>
-      <button onClick={onToggleCollapse} aria-expanded={!collapsed} className={GROUP_HEADER}>
-        <ChevronDownIcon
-          className={`size-3.5 shrink-0 transition-transform ${collapsed ? '-rotate-90' : ''}`}
-        />
-        <span className="truncate">All accounts</span>
-      </button>
-      <ul>
-        <FolderRow
-          folder={inbox}
-          selectedFolderId={selectedFolderId}
-          onSelect={onSelect}
-          unread={inboxUnread}
-        />
-        {!collapsed &&
-          rest.map((f) => (
+      <GroupRow
+        label="All inboxes"
+        lead={<InboxIcon className="size-5 shrink-0 opacity-80" aria-hidden="true" />}
+        inbox={inbox}
+        selectedFolderId={selectedFolderId}
+        onSelect={onSelect}
+        unread={inboxUnread}
+        collapsed={collapsed}
+        onToggleCollapse={onToggleCollapse}
+      />
+      {!collapsed && (
+        <ul>
+          {rest.map((f) => (
             <FolderRow
               key={f.id}
               folder={f}
@@ -313,7 +370,8 @@ function UnifiedFolders({
               onSelect={onSelect}
             />
           ))}
-      </ul>
+        </ul>
+      )}
     </div>
   );
 }
@@ -346,7 +404,7 @@ export function FolderDrawer({
 
   const { collapseAccountsByDefault } = usePrefs();
   // Per-section collapse overrides. Accounts default to the persisted
-  // `collapseAccountsByDefault` pref; the unified "All accounts" group defaults
+  // `collapseAccountsByDefault` pref; the merged "All inboxes" group defaults
   // collapsed (only its inbox is used day-to-day). This map records only the sections
   // the user has explicitly flipped this session (the drawer stays mounted, so it
   // persists across open/close) — a transient view preference, not synced.
@@ -476,6 +534,12 @@ export function FolderDrawer({
                 onClose();
               }}
             />
+          )}
+          {accounts.length > 1 && (
+            <>
+              <div className={SECTION_RULE} role="separator" />
+              <h3 className="px-7 pb-1 pt-1.5 text-xs font-medium text-faint">Accounts</h3>
+            </>
           )}
           {accounts.map((a) => (
             <AccountFolders

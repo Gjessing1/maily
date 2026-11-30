@@ -71,7 +71,7 @@ function rememberInbox(key: string, position: InboxPosition): void {
 /** Subtle section header dividing the unread/read groups (Gmail-desktop style). */
 function SectionLabel({ children, divider }: { children: string; divider?: boolean }) {
   return (
-    <div className={`px-4 pb-1 text-sm font-medium text-muted ${divider ? 'pt-3.5' : 'pt-2.5'}`}>
+    <div className={`px-4 pb-0.5 text-sm font-medium text-muted ${divider ? 'pt-2.5' : 'pt-1'}`}>
       {children}
     </div>
   );
@@ -466,7 +466,7 @@ export function Home() {
             </button>
           </div>
         ) : (
-          <div className="flex min-h-14 items-center gap-1 px-2 py-2">
+          <div className="flex min-h-12 items-center gap-1 px-2 pb-0.5 pt-1.5">
             {/* On mobile, Folders/Search live in the bottom bar; keep them up top on wide screens. */}
             {isWide && (
               <button
@@ -627,7 +627,7 @@ export function Home() {
           shell already ends above Android's navigation area; the bar pulls its surface
           down into that inset and pads it back, so its colour reaches the screen edge. */}
       {!isWide && !selectionMode && (
-        <nav className="safe-bottom mb-[calc(-1*var(--app-safe-area-bottom))] flex shrink-0 items-stretch bg-surface">
+        <nav className="safe-bottom mb-[calc(-1*var(--app-safe-area-bottom))] flex shrink-0 items-center bg-surface">
           <button
             onClick={() => setDrawerOpen(true)}
             className="flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-nav transition-colors active:bg-surface-3 active:text-fg"
@@ -644,15 +644,20 @@ export function Home() {
             <SearchIcon />
             <span className="text-xs">Search</span>
           </Link>
-          <Link
-            to="/compose"
-            state={{ fresh: true }}
-            className="flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-accent transition-colors active:bg-surface-3"
-            aria-label="Compose"
-          >
-            <PencilIcon />
-            <span className="text-xs font-medium">Compose</span>
-          </Link>
+          {/* Compose is an action, not a destination: a tonal pill with the label beside
+              the icon, so it can't be mistaken for a selected tab. Still anchored in the
+              bar (no floating button), occupying the same third as before. */}
+          <div className="flex min-h-14 flex-1 items-center justify-center px-2 py-1.5">
+            <Link
+              to="/compose"
+              state={{ fresh: true }}
+              className="flex h-11 w-full max-w-40 items-center justify-center gap-2 rounded-2xl bg-accent-soft px-4 text-accent transition active:scale-[0.97] active:brightness-95"
+              aria-label="Compose"
+            >
+              <PencilIcon className="size-5 shrink-0" />
+              <span className="text-sm font-medium">Compose</span>
+            </Link>
+          </div>
         </nav>
       )}
 
