@@ -196,7 +196,10 @@ export async function nativePushStatus(): Promise<NativePushStatus | null> {
 /** The app background the bars sit against, as the `#rrggbb` the native side parses. */
 function themeBackground(): string | null {
   const value = getComputedStyle(document.documentElement).getPropertyValue('--color-bg').trim();
-  return /^#[0-9a-f]{6}$/i.test(value) ? value : null;
+  if (/^#[0-9a-f]{6}$/i.test(value)) return value;
+  // The production CSS optimizer can shorten hex colours.
+  if (/^#[0-9a-f]{3}$/i.test(value)) return value.replace(/([0-9a-f])/gi, '$1$1');
+  return null;
 }
 
 /**

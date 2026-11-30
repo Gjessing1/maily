@@ -41,6 +41,12 @@ describe('applyNativeSystemBars', () => {
     expect(setSystemBarsColor).toHaveBeenCalledWith({ color: '#0b0b0f' });
   });
 
+  it('expands shorthand colours from the production CSS', async () => {
+    document.documentElement.style.setProperty('--color-bg', '#fff');
+    await applyNativeSystemBars('light');
+    expect(setSystemBarsColor).toHaveBeenCalledWith({ color: '#ffffff' });
+  });
+
   it('skips the colour when the token is not a plain hex value', async () => {
     document.documentElement.style.setProperty('--color-bg', 'oklch(0.2 0 0)');
     await applyNativeSystemBars('dark');
