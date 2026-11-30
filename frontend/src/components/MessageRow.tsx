@@ -328,8 +328,6 @@ export function MessageRow({
                     style={tonalHue(accountTag.hue)}
                     title={accountTag.label}
                   >
-                    {/* Badge sits left of the star so its varying width never shifts the
-                    star: star + fixed-width date form a stable right-hand column. */}
                     {accountTag.label}
                   </span>
                 )}
@@ -353,7 +351,7 @@ export function MessageRow({
                     />
                   </span>
                 )}
-                <span className="min-w-[2.75rem] text-right text-xs tabular-nums text-faint">
+                <span className="min-w-8 text-right text-xs tabular-nums text-faint">
                   {shortDate(message.receivedAt ?? message.sentAt)}
                 </span>
               </span>

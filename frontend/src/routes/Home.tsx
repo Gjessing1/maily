@@ -630,7 +630,7 @@ export function Home() {
         <nav className="safe-bottom mb-[calc(-1*var(--app-safe-area-bottom))] flex shrink-0 items-stretch bg-surface">
           <button
             onClick={() => setDrawerOpen(true)}
-            className="flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-muted transition-colors active:bg-surface-3 active:text-fg"
+            className="flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-nav transition-colors active:bg-surface-3 active:text-fg"
             aria-label="Folders"
           >
             <MenuIcon />
@@ -638,7 +638,7 @@ export function Home() {
           </button>
           <Link
             to={searchHref}
-            className="flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-muted transition-colors active:bg-surface-3 active:text-fg"
+            className="flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-nav transition-colors active:bg-surface-3 active:text-fg"
             aria-label="Search"
           >
             <SearchIcon />

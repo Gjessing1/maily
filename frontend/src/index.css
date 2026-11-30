@@ -16,12 +16,14 @@
   --color-surface-2: #202024;
   --color-surface-3: #29292e;
   --color-border: #29292e;
-  --color-fg: #eaeaec;
+  --color-fg: #f0f0f2;
   --color-muted: #a3a3ac;
   --color-faint: #7c7c86;
-  --color-accent: #8270f2;
+  /* Bottom-bar navigation icons: a step brighter than secondary text. */
+  --color-nav: #b8b8c0;
+  --color-accent: #8a74ff;
   --color-accent-soft: #2b263d;
-  --color-unread: #8270f2;
+  --color-unread: #8a74ff;
   --color-danger: #ff5d6c;
   /* Selected container (drawer indicator): a dim accent tone, not a strong fill. */
   --color-tonal: #2b263d;
@@ -58,6 +60,7 @@
   --color-fg: #18181f;
   --color-muted: #56566a;
   --color-faint: #8a8a9a;
+  --color-nav: #56566a;
   --color-accent: #5b59e6;
   --color-accent-soft: #e6e6ff;
   --color-unread: #5b59e6;
@@ -72,16 +75,16 @@
  * of that hue rather than a saturated fill, so neither competes with the sender.
  */
 .tonal-avatar {
-  background-color: hsl(var(--hue) 26% 30%);
-  color: hsl(var(--hue) 70% 88%);
+  background-color: hsl(var(--hue) 33% 30%);
+  color: hsl(var(--hue) 85% 88%);
 }
 /* Small solid marker (drawer account headers): the same hue as the account's chip. */
 .tonal-dot {
   background-color: hsl(var(--hue) 40% 62%);
 }
 .tonal-chip {
-  background-color: hsl(var(--hue) 20% 24%);
-  color: hsl(var(--hue) 45% 80%);
+  background-color: hsl(var(--hue) 23% 24%);
+  color: hsl(var(--hue) 51% 80%);
 }
 :root[data-theme='light'] .tonal-avatar {
   background-color: hsl(var(--hue) 55% 88%);

@@ -7,7 +7,6 @@ import { reloadFolders, useFolders } from '../state/data';
 import { archivedFolder } from '../state/archived';
 import { starredFolder, isStarredView } from '../state/starred';
 import { ALL_ACCOUNTS, unifiedFolderFor } from '../state/unified';
-import { useAuth } from '../state/auth';
 import { useBackHandler } from '../state/backButton';
 import { usePrefs } from '../state/prefs';
 import { avatarHue, tonalHue } from '../ui/format';
@@ -18,7 +17,6 @@ import {
   DraftIcon,
   FolderIcon,
   InboxIcon,
-  LockIcon,
   SendIcon,
   SettingsIcon,
   SparklesIcon,
@@ -131,7 +129,7 @@ function FolderRow({
         className={TARGET_NESTED}
       >
         <span className={`${PILL} ${active ? PILL_ACTIVE : PILL_IDLE}`}>
-          <Icon className={`size-5 shrink-0 ${active ? '' : 'opacity-70'}`} />
+          <Icon className={`size-5 shrink-0 ${active ? '' : 'opacity-80'}`} />
           <span className="truncate capitalize">{labelForFolder(folder)}</span>
           <UnreadCount n={count} active={active} />
         </span>
@@ -144,7 +142,7 @@ function FolderRow({
 const GROUP_HEADER =
   'mx-3 flex h-10 w-[calc(100%-1.5rem)] items-center gap-2 rounded-full px-4 text-left text-sm font-medium text-muted active:bg-surface-3';
 /** Groups are told apart by spacing alone — no rules between accounts. */
-const GROUP = 'pt-2 first:pt-0';
+const GROUP = 'pt-0.5 first:pt-0';
 
 /** A utility destination in the pinned footer (Contacts, Settings, …). */
 function UtilityLink({
@@ -161,7 +159,7 @@ function UtilityLink({
   return (
     <Link to={to} onClick={onClose} className={TARGET_TOP}>
       <span className={`${PILL} ${PILL_IDLE}`}>
-        <Icon className="size-5 shrink-0 opacity-70" />
+        <Icon className="size-5 shrink-0 opacity-80" />
         <span className="truncate">{label}</span>
       </span>
     </Link>
@@ -346,7 +344,6 @@ export function FolderDrawer({
   // to close it instead of leaving the folder underneath.
   useBackHandler(open, onClose);
 
-  const { logout } = useAuth();
   const { collapseAccountsByDefault } = usePrefs();
   // Per-section collapse overrides. Accounts default to the persisted
   // `collapseAccountsByDefault` pref; the unified "All accounts" group defaults
@@ -454,14 +451,14 @@ export function FolderDrawer({
         // Three regions: a fixed header, the folder list (takes all remaining height
         // and scrolls on its own) and the utility footer pinned above the Android
         // navigation area. Expanding accounts only ever grows the middle scroller, so
-        // Settings and Lock can't be pushed off-screen. Left inset padding keeps rows
+        // Settings can't be pushed off-screen. Left inset padding keeps rows
         // clear of a landscape cutout.
         className={`safe-top fixed inset-y-0 left-0 z-30 flex w-72 max-w-[80%] flex-col overflow-hidden rounded-r-[28px] bg-surface pl-[var(--app-safe-area-left)] transition-transform duration-200 ${
           open ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="shrink-0 px-7 pb-1 pt-3">
-          <h2 className="text-lg font-semibold tracking-tight">maily</h2>
+        <div className="shrink-0 px-7 pt-1.5">
+          <h2 className="text-lg font-semibold leading-7 tracking-tight">maily</h2>
         </div>
         <nav
           aria-label="Folders"
@@ -508,12 +505,6 @@ export function FolderDrawer({
             <UtilityLink to="/cleanup" icon={SparklesIcon} label="Cleanup" onClose={onClose} />
             <UtilityLink to="/outbox" icon={ClockIcon} label="Outbox" onClose={onClose} />
             <UtilityLink to="/settings" icon={SettingsIcon} label="Settings" onClose={onClose} />
-            <button onClick={logout} className={TARGET_TOP}>
-              <span className={`${PILL} ${PILL_IDLE}`}>
-                <LockIcon className="size-5 shrink-0 opacity-70" />
-                <span className="truncate">Lock</span>
-              </span>
-            </button>
           </div>
         </div>
       </aside>
