@@ -34,7 +34,6 @@ import {
   ActionRow,
   DialogSelectRow,
   InfoRow,
-  PRIMARY_BUTTON,
   RowText,
   SegmentedRow,
   SettingsGroup,
@@ -1264,29 +1263,72 @@ function StorageSection({ config }: { config: ServerConfigDto | null }) {
 /* ----------------------------------------------------------------- system */
 
 /**
- * Manual "update now" for the installed PWA. The periodic checks in `pwa.ts` are
- * silent and best-effort; a home-screen app that has been resident for days may
- * still be running an old bundle. `pending` reflects the server/app build mismatch,
- * so the row reads as the fix for it.
+ * The one "Check for updates" for everything this install can update: the web build
+ * the service worker serves (OTA) and, in the Android shell, the APK itself.
+ *
+ * The periodic checks in `pwa.ts` are silent and best-effort; a home-screen app that has
+ * been resident for days may still run an old bundle. `pending` reflects the server/app
+ * build mismatch, so the row reads as the fix for it. On Android the APK is asked first:
+ * a newer APK turns the row into its Update (installing it restarts into the latest web
+ * build anyway); otherwise the web check runs and may reload the page — `?section=` brings
+ * Settings back here, and the silent APK check on mount picks the state up again.
  */
 function UpdateRow({ pending, serverBuild }: { pending: boolean; serverBuild?: string }) {
+  const updater = nativeAppUpdater();
+  const apk = useUpdateState(updater);
   const [status, setStatus] = useState<'idle' | 'checking' | UpdateCheckResult>('idle');
+
+  // Opening this screen is the moment to look for a newer APK; quiet unless it finds one.
+  useEffect(() => {
+    void updater?.check(false);
+  }, [updater]);
 
   const run = async () => {
     setStatus('checking');
+    if (updater) {
+      await updater.check(true);
+      if (apkHasAction(updater.getState())) {
+        setStatus('idle');
+        return;
+      }
+    }
     // On 'updating' the page reloads out from under us — leave the label as-is.
     setStatus(await checkForUpdate(pending));
   };
 
+  if (updater && apkHasAction(apk)) {
+    const permission = apk.phase === 'needsPermission';
+    const text = describeUpdate(apk, 'Maily');
+    return (
+      <>
+        <ActionRow
+          label={permission ? 'Allow installing' : 'Update now'}
+          hint={apk.phase === 'failed' ? <span className="text-danger">{text}</span> : text}
+          tone="accent"
+          icon={<RefreshIcon className={ICON} />}
+          disabled={isBusy(apk)}
+          onClick={() => void (permission ? updater.openInstallSettings() : updater.install())}
+        />
+        {apk.phase === 'downloading' && (
+          <div className="px-4 pb-2">
+            <progress className="w-full accent-accent" max={100} value={apk.percent} />
+          </div>
+        )}
+      </>
+    );
+  }
+
+  const apkCheckFailed = apk.phase === 'checkFailed';
+  const failed = status === 'failed' || (status === 'current' && apkCheckFailed);
   const hint =
     status === 'checking'
       ? 'Checking…'
       : status === 'updating'
         ? 'Updating — reloading…'
-        : status === 'current'
-          ? 'You’re on the latest build'
-          : status === 'failed'
-            ? 'Couldn’t check — you may be offline'
+        : failed
+          ? 'Couldn’t check — you may be offline'
+          : status === 'current'
+            ? 'You’re on the latest version'
             : status === 'unsupported'
               ? 'No service worker here — reload the page for a new build'
               : pending
@@ -1296,13 +1338,28 @@ function UpdateRow({ pending, serverBuild }: { pending: boolean; serverBuild?: s
   return (
     <ActionRow
       label={pending ? 'Update now' : 'Check for updates'}
-      hint={status === 'failed' ? <span className="text-danger">{hint}</span> : hint}
+      hint={failed ? <span className="text-danger">{hint}</span> : hint}
       tone={pending ? 'accent' : 'default'}
       icon={<RefreshIcon className={ICON} />}
       disabled={status === 'checking' || status === 'updating'}
       onClick={() => void run()}
     />
   );
+}
+
+/** An APK release the row should act on rather than check again. */
+function apkHasAction(state: UpdateState): boolean {
+  switch (state.phase) {
+    case 'available':
+    case 'needsPermission':
+    case 'downloading':
+    case 'installing':
+    case 'failed':
+    case 'handedOff':
+      return true;
+    default:
+      return false;
+  }
 }
 
 const UPDATE_IDLE: UpdateState = { phase: 'idle' };
@@ -1315,17 +1372,14 @@ function useUpdateState(updater: AppUpdater | null): UpdateState {
 }
 
 /**
- * Server address and the in-app update for the Capacitor shell — native builds only.
- * Update downloads, verifies and installs the newer APK in place; Android only asks to
- * confirm.
+ * Installed APK version and server address for the Capacitor shell — native builds only.
+ * APK updates live in About's single "Check for updates" row.
  */
 function NativeAndroidGroup() {
   const [serverUrl, setServerUrl] = useState('');
   const [version, setVersion] = useState('');
   const [status, setStatus] = useState('Loading Android app information…');
   const [saving, setSaving] = useState(false);
-  const updater = nativeAppUpdater();
-  const update = useUpdateState(updater);
 
   useEffect(() => {
     let alive = true;
@@ -1340,12 +1394,10 @@ function NativeAndroidGroup() {
         if (alive)
           setStatus(error instanceof Error ? error.message : 'Could not read app details.');
       });
-    // Opening this screen is the moment to look, so the check answers either way.
-    void updater?.check(true);
     return () => {
       alive = false;
     };
-  }, [updater]);
+  }, []);
 
   const save = async () => {
     setSaving(true);
@@ -1359,50 +1411,12 @@ function NativeAndroidGroup() {
     }
   };
 
-  const updateText = describeUpdate(update, 'Maily');
-  const canUpdate = update.phase === 'available' || update.phase === 'failed';
-
   return (
     <SettingsGroup
       title="Android app"
       note="The server address is stored only on this device. Applying it restarts Maily."
     >
-      <InfoRow
-        label="Installed version"
-        hint={[status, updateText].filter(Boolean).join(' · ') || undefined}
-        trailing={version || '…'}
-      />
-      {update.phase === 'downloading' && (
-        <div className="px-4 pb-2">
-          <progress className="w-full accent-accent" max={100} value={update.percent} />
-        </div>
-      )}
-      {updater && (
-        <div className="flex flex-wrap gap-2 px-4 pb-2.5 pt-1">
-          <button
-            type="button"
-            disabled={isBusy(update)}
-            onClick={() => void updater.check(true)}
-            className={TONAL_BUTTON}
-          >
-            Check for updates
-          </button>
-          {canUpdate && (
-            <button type="button" onClick={() => void updater.install()} className={PRIMARY_BUTTON}>
-              Update
-            </button>
-          )}
-          {update.phase === 'needsPermission' && (
-            <button
-              type="button"
-              onClick={() => void updater.openInstallSettings()}
-              className={PRIMARY_BUTTON}
-            >
-              Allow installing
-            </button>
-          )}
-        </div>
-      )}
+      <InfoRow label="Installed version" hint={status || undefined} trailing={version || '…'} />
       <label className="block px-4 py-2.5">
         <span className="mb-1.5 block text-base">Maily server address</span>
         <div className="flex gap-2">
