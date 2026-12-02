@@ -279,9 +279,13 @@ export function ReaderView({
         accountId: detail.accountId,
         to: detail.to.map(fmtAddr),
         cc: detail.cc.length ? detail.cc.map(fmtAddr) : undefined,
+        bcc: detail.bcc?.map(fmtAddr),
         subject: detail.subject ?? undefined,
         // Seed the editor verbatim — prefer stored HTML, else wrap the plain text.
         bodyHtml: detail.bodyHtml ?? plainTextToHtml(detail.bodyText ?? ''),
+        attachments: detail.attachments
+          .filter((attachment) => !attachment.isInline)
+          .map(({ id, filename }) => ({ messageId: detail.id, attachmentId: id, filename })),
         inReplyTo: detail.inReplyTo,
         references: detail.references,
         sourceDraftId: detail.id,

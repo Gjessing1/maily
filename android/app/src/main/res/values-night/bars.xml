@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="systemBarBackground">#141518</color>
+    <color name="mailyTextHandle">#a2b4d1</color>
     <bool name="lightSystemBars">false</bool>
 </resources>

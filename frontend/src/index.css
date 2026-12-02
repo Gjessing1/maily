@@ -163,6 +163,16 @@ body {
   text-decoration: underline;
 }
 
+.compose-frame {
+  height: calc(100% - max(0px, var(--compose-bottom-inset, 0px) - var(--app-safe-area-bottom)));
+  caret-color: var(--color-accent);
+}
+
+.compose-frame ::selection {
+  background: var(--color-accent-soft);
+  color: var(--color-fg);
+}
+
 /* Rich-text composer surface: render the structural elements the editor emits. */
 .rich-editor:empty::before {
   content: attr(data-placeholder);

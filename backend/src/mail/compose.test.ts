@@ -1,6 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { uploadAttachmentOptions } from './compose.js';
+import { buildMime, uploadAttachmentOptions } from './compose.js';
+
+test('Bcc survives in draft MIME and is stripped from outgoing MIME', async () => {
+  const account = { email: 'sender@example.com' };
+  const request = {
+    to: [],
+    bcc: ['private@example.com'],
+    subject: 'Test',
+    text: 'Hello',
+  };
+
+  const draft = await buildMime(account, request, { keepBcc: true });
+  assert.match(draft.raw.toString(), /^Bcc: private@example\.com\r?$/m);
+  const outgoing = await buildMime(account, request);
+  assert.doesNotMatch(outgoing.raw.toString(), /private@example\.com/);
+});
 
 test('a dropped composer image becomes an inline CID MIME part', () => {
   const options = uploadAttachmentOptions(

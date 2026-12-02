@@ -19,7 +19,9 @@ export async function composeRoutes(app: FastifyInstance): Promise<void> {
     async (req, reply) => {
       const engine = getEngine(req.params.id);
       if (!engine) return reply.code(404).send({ error: 'unknown account' });
-      if (!req.body?.to?.length) return reply.code(400).send({ error: 'recipient required' });
+      if (!req.body?.to?.length && !req.body?.cc?.length && !req.body?.bcc?.length) {
+        return reply.code(400).send({ error: 'recipient required' });
+      }
 
       const now = Date.now();
       // A future sendAt schedules it; otherwise hold for the undo window (0 ⇒ effectively now).

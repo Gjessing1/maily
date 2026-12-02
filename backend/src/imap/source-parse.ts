@@ -175,6 +175,7 @@ export interface RebuiltContent {
   fromAddress: string | null;
   to: EmailAddress[];
   cc: EmailAddress[];
+  bcc?: EmailAddress[];
   inReplyTo: string | null;
   references: string | null;
   sentAt: Date | null;
@@ -212,6 +213,7 @@ export async function parseSourceContent(path: string): Promise<RebuiltContent> 
     fromAddress: from?.address ?? null,
     to: mapAddresses(parsed.to),
     cc: mapAddresses(parsed.cc),
+    bcc: mapAddresses(parsed.bcc),
     inReplyTo: parsed.inReplyTo ?? null,
     references,
     sentAt: parsed.date ?? null,

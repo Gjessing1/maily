@@ -51,6 +51,8 @@ export interface DraftRecord {
   accountId?: string;
   to: string;
   cc: string;
+  bcc?: string;
+  /** Controls visibility of both extra recipient rows. */
   showCc: boolean;
   subject: string;
   bodyHtml: string;

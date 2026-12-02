@@ -4,8 +4,8 @@
  * via `onChange`; the caller derives the plain-text alternative (see htmlText.ts).
  *
  * Formatting comes from three sources, all converging on the same DOM:
- *  - a toolbar (bold / italic / lists / link),
- *  - keyboard shortcuts (Ctrl/⌘+B, +I, +K),
+ *  - a toolbar (bold / italic / underline / lists / link),
+ *  - keyboard shortcuts (Ctrl/⌘+B, +I, +U, +K),
  *  - Markdown auto-format: block markers (`#`, `##`, `###`, `-`, `*`, `1.`, `>`)
  *    fire on Space at line start; inline `**bold**`, `*italic*`/`_italic_` and
  *    `` `code` `` convert as you type the closing delimiter.
@@ -13,10 +13,19 @@
  * The element is uncontrolled: `initialHtml` seeds it once on mount so the caret
  * never jumps. `resetKey` forces a reseed (e.g. when a draft is restored).
  */
-import { useEffect, useRef, useState } from 'react';
-import { BoldIcon, ItalicIcon, LinkIcon, ListIcon, ListOrderedIcon } from '../ui/icons';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  BoldIcon,
+  ItalicIcon,
+  LinkIcon,
+  ListIcon,
+  ListOrderedIcon,
+  UnderlineIcon,
+} from '../ui/icons';
+import { PAGE, READING_COLUMN } from '../ui/layout';
 
 interface Props {
+  children?: ReactNode;
   initialHtml?: string;
   onChange: (html: string) => void;
   placeholder?: string;
@@ -202,6 +211,7 @@ function applyBlockMarkdown(marker: string, root: HTMLElement): boolean {
 }
 
 export function RichTextEditor({
+  children,
   initialHtml,
   onChange,
   placeholder,
@@ -224,6 +234,12 @@ export function RichTextEditor({
   const emit = (): void => {
     if (ref.current) onChange(ref.current.innerHTML);
   };
+
+  function applyFormat(command: string): void {
+    ref.current?.focus({ preventScroll: true });
+    exec(command);
+    emit();
+  }
 
   /** Open the link dialog, seeding the display text from the current selection. */
   function openLinkDialog(): void {
@@ -271,6 +287,11 @@ export function RichTextEditor({
         e.preventDefault();
         exec('italic');
         emit();
+        return;
+      }
+      if (key === 'u') {
+        e.preventDefault();
+        applyFormat('underline');
         return;
       }
       if (key === 'k') {
@@ -363,67 +384,77 @@ export function RichTextEditor({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-1 border-b border-border px-2 py-1.5">
+    <>
+      <main className="no-scrollbar min-h-0 flex-1 overflow-y-auto">
+        <div className={`${READING_COLUMN} ${PAGE} flex flex-col`}>
+          {children}
+          <div
+            ref={ref}
+            contentEditable
+            suppressContentEditableWarning
+            role="textbox"
+            aria-label="Message body"
+            aria-multiline="true"
+            data-placeholder={placeholder}
+            onKeyDown={onKeyDown}
+            onInput={onInput}
+            onDragOver={(e) => {
+              // During dragover, browsers often hide DataTransfer.files until the
+              // actual drop; DataTransfer.items still exposes the MIME type.
+              if (onInlineImages && transferHasImage(e.dataTransfer)) e.preventDefault();
+            }}
+            onDrop={(e) => {
+              const files = imageFiles(e.dataTransfer.files);
+              if (!onInlineImages || files.length === 0) return;
+              e.preventDefault();
+              void placeImages(files, insertionRange(e.clientX, e.clientY));
+            }}
+            onPaste={(e) => {
+              const files = imageFiles(e.clipboardData.files);
+              if (!onInlineImages || files.length === 0) return;
+              e.preventDefault();
+              void placeImages(files, insertionRange());
+            }}
+            className={`rich-editor min-h-24 flex-1 bg-transparent text-base leading-relaxed outline-none md:text-[15px] ${className ?? ''}`}
+          />
+        </div>
+      </main>
+      <div
+        role="group"
+        aria-label="Text formatting"
+        className={`${READING_COLUMN} flex shrink-0 items-center gap-1 border-t border-border/65 bg-bg px-3 py-1`}
+      >
         <ToolbarButton
           label="Bold"
-          onClick={() => exec('bold')}
+          onClick={() => applyFormat('bold')}
           icon={<BoldIcon className="size-4" />}
-          after={emit}
         />
         <ToolbarButton
           label="Italic"
-          onClick={() => exec('italic')}
+          onClick={() => applyFormat('italic')}
           icon={<ItalicIcon className="size-4" />}
-          after={emit}
+        />
+        <ToolbarButton
+          label="Underline"
+          onClick={() => applyFormat('underline')}
+          icon={<UnderlineIcon className="size-4" />}
         />
         <ToolbarButton
           label="Bulleted list"
-          onClick={() => exec('insertUnorderedList')}
+          onClick={() => applyFormat('insertUnorderedList')}
           icon={<ListIcon className="size-4" />}
-          after={emit}
         />
         <ToolbarButton
           label="Numbered list"
-          onClick={() => exec('insertOrderedList')}
+          onClick={() => applyFormat('insertOrderedList')}
           icon={<ListOrderedIcon className="size-4" />}
-          after={emit}
         />
         <ToolbarButton
           label="Link"
           onClick={openLinkDialog}
           icon={<LinkIcon className="size-4" />}
-          after={() => undefined}
         />
       </div>
-      <div
-        ref={ref}
-        contentEditable
-        suppressContentEditableWarning
-        role="textbox"
-        aria-multiline="true"
-        data-placeholder={placeholder}
-        onKeyDown={onKeyDown}
-        onInput={onInput}
-        onDragOver={(e) => {
-          // During dragover, browsers often hide DataTransfer.files until the
-          // actual drop; DataTransfer.items still exposes the MIME type.
-          if (onInlineImages && transferHasImage(e.dataTransfer)) e.preventDefault();
-        }}
-        onDrop={(e) => {
-          const files = imageFiles(e.dataTransfer.files);
-          if (!onInlineImages || files.length === 0) return;
-          e.preventDefault();
-          void placeImages(files, insertionRange(e.clientX, e.clientY));
-        }}
-        onPaste={(e) => {
-          const files = imageFiles(e.clipboardData.files);
-          if (!onInlineImages || files.length === 0) return;
-          e.preventDefault();
-          void placeImages(files, insertionRange());
-        }}
-        className={`rich-editor flex-1 overflow-y-auto bg-transparent text-[15px] leading-relaxed outline-none ${className ?? ''}`}
-      />
       {linkDraft && (
         <LinkDialog
           draft={linkDraft}
@@ -435,7 +466,7 @@ export function RichTextEditor({
           onConfirm={applyLink}
         />
       )}
-    </div>
+    </>
   );
 }
 
@@ -514,24 +545,20 @@ function ToolbarButton({
   label,
   icon,
   onClick,
-  after,
 }: {
   label: string;
   icon: React.ReactNode;
   onClick: () => void;
-  after: () => void;
 }) {
   return (
     <button
       type="button"
       aria-label={label}
+      title={label}
       // Keep focus in the editable surface so execCommand targets the selection.
       onMouseDown={(e) => e.preventDefault()}
-      onClick={() => {
-        onClick();
-        after();
-      }}
-      className="rounded-md p-2 text-faint active:bg-surface-2"
+      onClick={onClick}
+      className="flex size-10 items-center justify-center rounded-lg text-muted hover:bg-surface active:bg-accent-soft active:text-accent"
     >
       {icon}
     </button>

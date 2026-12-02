@@ -91,6 +91,8 @@ export const messages = sqliteTable(
     /** JSON-encoded EmailAddress[] of the original To/Cc — drives reply-all. */
     toAddresses: text('to_addresses'),
     ccAddresses: text('cc_addresses'),
+    /** JSON-encoded EmailAddress[] used when reopening saved drafts. */
+    bccAddresses: text('bcc_addresses'),
     snippet: text('snippet'),
     bodyText: text('body_text'),
     bodyHtml: text('body_html'),

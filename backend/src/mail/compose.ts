@@ -1,11 +1,11 @@
 /**
  * Shared outbound-MIME builder used by both the SMTP send path and the draft
  * (\Drafts APPEND) path. Centralises attachment resolution + MIME assembly so a
- * sent message and a saved draft are composed identically (one Message-ID each).
+ * sent message and a saved draft share the same body and attachment assembly.
  */
 import { randomUUID } from 'node:crypto';
 import type { SendMailOptions } from 'nodemailer';
-import MailComposer from 'nodemailer/lib/mail-composer/index.js';
+import MailComposer from 'nodemailer/lib/mail-composer';
 import type { SendMessageRequest, UploadRef } from '@maily/shared';
 import type { AccountConfig } from '../config/accounts.js';
 import { createLogger } from '../logger.js';
@@ -76,8 +76,9 @@ export interface BuiltMime {
 
 /** Build the raw RFC822 message (with a fresh Message-ID) for a compose request. */
 export async function buildMime(
-  config: AccountConfig,
+  config: Pick<AccountConfig, 'email' | 'displayName'>,
   req: SendMessageRequest,
+  { keepBcc = false }: { keepBcc?: boolean } = {},
 ): Promise<BuiltMime> {
   const domain = config.email.split('@')[1] ?? 'localhost';
   const messageId = `<${randomUUID()}@${domain}>`;
@@ -96,6 +97,8 @@ export async function buildMime(
     messageId,
   };
 
-  const raw = await new MailComposer(mailOptions).compile().build();
+  const message = new MailComposer(mailOptions).compile();
+  message.keepBcc = keepBcc;
+  const raw = await message.build();
   return { raw, messageId };
 }

@@ -289,11 +289,15 @@ export function listPendingSends(): OutboxEntry[] {
   return rows.map((r) => {
     let subject: string | null = null;
     let to: string[] = [];
+    let cc: string[] | undefined;
+    let bcc: string[] | undefined;
     if (r.payload) {
       try {
         const p = JSON.parse(r.payload) as SendMessageRequest;
         subject = p.subject ?? null;
         to = p.to ?? [];
+        cc = p.cc;
+        bcc = p.bcc;
       } catch {
         /* leave defaults */
       }
@@ -306,6 +310,8 @@ export function listPendingSends(): OutboxEntry[] {
       status: r.status,
       subject,
       to,
+      cc,
+      bcc,
     };
   });
 }

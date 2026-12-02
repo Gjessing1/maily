@@ -99,6 +99,7 @@ export function buildParsedMessage(
     fromAddress: from?.address ?? null,
     to: mapAddrs(envelope?.to),
     cc: mapAddrs(envelope?.cc),
+    bcc: mapAddrs(envelope?.bcc),
     snippet: makeSnippet(body.bodyText, body.bodyHtml, envelope?.subject ?? null),
     bodyText: body.bodyText,
     bodyHtml: body.bodyHtml,

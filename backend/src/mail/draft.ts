@@ -39,7 +39,7 @@ export async function saveDraft(
   config: AccountConfig,
   req: SaveDraftRequest,
 ): Promise<SaveDraftResult> {
-  const { raw, messageId } = await buildMime(config, req);
+  const { raw, messageId } = await buildMime(config, req, { keepBcc: true });
 
   let savedToDrafts = false;
   await withTransientConnection(config, async (client) => {

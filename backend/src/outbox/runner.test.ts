@@ -442,7 +442,12 @@ test('listPendingSends surfaces queued sends with subject/recipients', () => {
   const accountId = seedAccount();
   R.enqueueSend(
     accountId,
-    { to: ['a@x.example', 'b@x.example'], subject: 'Later' },
+    {
+      to: ['a@x.example', 'b@x.example'],
+      cc: ['c@x.example'],
+      bcc: ['private@x.example'],
+      subject: 'Later',
+    },
     Date.now() + 9e5,
   );
   const entries = R.listPendingSends();
@@ -451,5 +456,7 @@ test('listPendingSends surfaces queued sends with subject/recipients', () => {
   assert.equal(e.kind, 'send');
   assert.equal(e.subject, 'Later');
   assert.deepEqual(e.to, ['a@x.example', 'b@x.example']);
+  assert.deepEqual(e.cc, ['c@x.example']);
+  assert.deepEqual(e.bcc, ['private@x.example']);
   assert.equal(R.pendingSendCount(), 1);
 });

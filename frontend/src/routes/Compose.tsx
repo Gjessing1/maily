@@ -9,12 +9,20 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { runBackHandler, useBackHandler } from '../state/backButton';
 import { armWebBackGuard, webBackSteps } from '../state/webBack';
 import { composeLinkPrefill } from '../state/replyPrefill';
-import { GUTTER, PAGE, READING_COLUMN } from '../ui/layout';
+import { GUTTER, READING_COLUMN } from '../ui/layout';
 import { RecipientInput } from '../components/RecipientInput';
 import { RichTextEditor, type InlineImage } from '../components/RichTextEditor';
 import { Spinner } from '../ui/Spinner';
 import { editorHtmlForWire, htmlToPlainText, plainTextToHtml } from '../ui/htmlText';
-import { BackIcon, ClockIcon, NewWindowIcon, PaperclipIcon, SendIcon } from '../ui/icons';
+import {
+  BackIcon,
+  ChevronDownIcon,
+  ClockIcon,
+  CloseIcon,
+  NewWindowIcon,
+  PaperclipIcon,
+  SendIcon,
+} from '../ui/icons';
 import {
   claimPopoutName,
   closePopout,
@@ -47,6 +55,29 @@ function toLocalInputValue(d: Date): string {
 /** sessionStorage key holding the id of the compose draft in progress (for reload restore). */
 const ACTIVE_DRAFT_KEY = 'maily.activeDraft';
 
+const ADDRESS_ROW = 'flex items-start gap-3 border-b border-border/65 px-4 py-1.5';
+const FIELD_LABEL = 'flex min-h-8 w-12 shrink-0 items-center text-sm text-muted';
+const FIELD_INPUT = 'min-h-8 min-w-0 flex-1 bg-transparent text-base outline-none md:text-[15px]';
+
+function AttachmentChip({ filename, onRemove }: { filename: string; onRemove: () => void }) {
+  return (
+    <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full bg-surface-2 pl-2.5 pr-0.5 text-xs">
+      <PaperclipIcon className="size-3.5 shrink-0 text-muted" />
+      <span className="truncate" title={filename}>
+        {filename}
+      </span>
+      <button
+        type="button"
+        onClick={onRemove}
+        className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-3 active:text-fg"
+        aria-label={`Remove attachment ${filename}`}
+      >
+        <CloseIcon className="size-3.5" />
+      </button>
+    </span>
+  );
+}
+
 /** A forwarded attachment carried into compose: the send ref plus a name for display. */
 export interface ComposeAttachment extends AttachmentRef {
   filename: string | null;
@@ -57,6 +88,7 @@ export interface ComposePrefill {
   accountId?: string;
   to?: string[];
   cc?: string[];
+  bcc?: string[];
   subject?: string;
   body?: string;
   /**
@@ -114,6 +146,7 @@ function buildInitialHtml(prefill: ComposePrefill, signature: string): string {
   // Editing an existing draft: seed the editor with its exact HTML — no signature
   // injection or re-quoting, the draft already holds whatever the user wrote.
   if (prefill.bodyHtml != null) return prefill.bodyHtml;
+  if (!signature && !prefill.quoteHtml && !prefill.body?.trim()) return '';
   const blocks = ['<div><br></div>'];
   if (signature) blocks.push(`<div>-- </div><div>${plainTextToHtml(signature)}</div>`);
   if (prefill.quoteHtml) blocks.push('<div><br></div>', prefill.quoteHtml);
@@ -185,7 +218,13 @@ export function Compose() {
   );
   const [to, setTo] = useState((prefill.to ?? []).join(', '));
   const [cc, setCc] = useState((prefill.cc ?? []).join(', '));
-  const [showCc, setShowCc] = useState(Boolean(prefill.cc?.length));
+  const [bcc, setBcc] = useState((prefill.bcc ?? []).join(', '));
+  const toList = parseAddrs(to);
+  const ccList = parseAddrs(cc);
+  const bccList = parseAddrs(bcc);
+  const [showExtraRecipients, setShowExtraRecipients] = useState(
+    Boolean(prefill.cc?.length || prefill.bcc?.length),
+  );
   const [subject, setSubject] = useState(prefill.subject ?? '');
   const [inReplyTo, setInReplyTo] = useState(prefill.inReplyTo ?? null);
   const [references, setReferences] = useState(prefill.references ?? null);
@@ -210,6 +249,28 @@ export function Compose() {
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [scheduleAt, setScheduleAt] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const composeRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const frame = composeRef.current;
+    const viewport = window.visualViewport;
+    if (!frame || !viewport) return;
+    // Mobile browsers can resize the visible area for the keyboard while leaving
+    // the layout viewport unchanged. Keep the editor footer in the visible area.
+    const update = () => {
+      const inset = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+      frame.style.setProperty('--compose-bottom-inset', `${inset}px`);
+    };
+    update();
+    viewport.addEventListener('resize', update);
+    viewport.addEventListener('scroll', update);
+    window.addEventListener('resize', update);
+    return () => {
+      viewport.removeEventListener('resize', update);
+      viewport.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+    };
+  }, []);
 
   // On a fresh navigation, strip the `fresh` flag from history state so a subsequent
   // reload falls through to the restore path instead of re-seeding from the prefill.
@@ -235,7 +296,8 @@ export function Compose() {
       setAccountId(d.accountId ?? '');
       setTo(d.to);
       setCc(d.cc);
-      setShowCc(d.showCc);
+      setBcc(d.bcc ?? '');
+      setShowExtraRecipients(d.showCc || Boolean(d.cc || d.bcc));
       setSubject(d.subject);
       setInReplyTo(d.inReplyTo);
       setReferences(d.references);
@@ -250,14 +312,16 @@ export function Compose() {
     };
   }, []);
 
-  // "Dirty" = the user changed something relative to the prefill (reply/forward
-  // quotes + signature don't count as user input, so an untouched draft discards
-  // silently). Body comparison is on rendered text so whitespace-only edits don't count.
+  // Compare markup so applying formatting to existing text also saves the draft.
+  const bodyChanged =
+    bodyHtml !== initialHtml &&
+    Boolean(htmlToPlainText(bodyHtml) || htmlToPlainText(initialHtml) || bodyHtml.includes('<img'));
   const isDirty =
     to !== (prefill.to ?? []).join(', ') ||
-    (showCc && cc !== (prefill.cc ?? []).join(', ')) ||
+    cc !== (prefill.cc ?? []).join(', ') ||
+    bcc !== (prefill.bcc ?? []).join(', ') ||
     subject !== (prefill.subject ?? '') ||
-    htmlToPlainText(bodyHtml) !== htmlToPlainText(initialHtml) ||
+    bodyChanged ||
     uploads.length > 0 ||
     attachments.length !== (prefill.attachments?.length ?? 0);
 
@@ -271,7 +335,8 @@ export function Compose() {
         accountId,
         to,
         cc,
-        showCc,
+        bcc,
+        showCc: showExtraRecipients,
         subject,
         bodyHtml,
         inReplyTo,
@@ -288,7 +353,8 @@ export function Compose() {
     accountId,
     to,
     cc,
-    showCc,
+    bcc,
+    showExtraRecipients,
     subject,
     bodyHtml,
     inReplyTo,
@@ -336,8 +402,9 @@ export function Compose() {
   function detach() {
     const seed: ComposePrefill = {
       accountId,
-      to: parseAddrs(to),
-      cc: showCc ? parseAddrs(cc) : undefined,
+      to: toList,
+      cc: ccList,
+      bcc: bccList,
       subject,
       bodyHtml,
       inReplyTo,
@@ -401,10 +468,10 @@ export function Compose() {
       (u) => !u.isInline || bodyHtml.includes(`data-maily-upload="${u.uploadId}"`),
     );
     const html = editorHtmlForWire(bodyHtml, activeUploads);
-    const ccList = showCc ? parseAddrs(cc) : [];
     const msg: SaveDraftRequest = {
-      to: parseAddrs(to),
+      to: toList,
       cc: ccList.length ? ccList : undefined,
+      bcc: bccList.length ? bccList : undefined,
       subject,
       text: htmlToPlainText(bodyHtml),
       html: html || undefined,
@@ -486,9 +553,10 @@ export function Compose() {
     [accounts, accountId],
   );
 
-  const canSend = Boolean(
-    fromAccount && parseAddrs(to).length && !sending && !savingDraft && uploading === 0,
-  );
+  const extraRecipientCount = ccList.length + bccList.length;
+  const recipientCount = toList.length + extraRecipientCount;
+  const canSend = Boolean(fromAccount && recipientCount && !sending && !savingDraft && !uploading);
+  const attachmentUploads = uploads.filter((u) => !u.isInline);
 
   /**
    * Queue the message. With no `sendAt` it's held for the configured undo-send window and the
@@ -498,13 +566,11 @@ export function Compose() {
    */
   async function send(sendAt?: number) {
     if (!fromAccount) return;
-    const recipients = parseAddrs(to);
-    if (!recipients.length) {
+    if (!recipientCount) {
       setError('Add at least one recipient.');
       return;
     }
-    const ccList = showCc ? parseAddrs(cc) : [];
-    const bad = [...recipients, ...ccList].filter((a) => !isValidEmail(a));
+    const bad = [...toList, ...ccList, ...bccList].filter((a) => !isValidEmail(a));
     if (bad.length) {
       setError(`Check these addresses: ${bad.join(', ')}`);
       return;
@@ -522,8 +588,9 @@ export function Compose() {
     const html = editorHtmlForWire(bodyHtml, activeUploads);
     const text = htmlToPlainText(bodyHtml);
     const msg: SendMessageRequest = {
-      to: recipients,
+      to: toList,
       cc: ccList.length ? ccList : undefined,
+      bcc: bccList.length ? bccList : undefined,
       subject,
       text,
       html: html || undefined,
@@ -567,19 +634,19 @@ export function Compose() {
   }
 
   return (
-    <div className={`flex h-full flex-col ${GUTTER}`}>
+    <div ref={composeRef} className={`compose-frame flex flex-col ${GUTTER}`}>
       <header
-        className={`${READING_COLUMN} safe-top sticky top-0 z-10 border-b border-border bg-bg`}
+        className={`${READING_COLUMN} safe-top relative z-10 shrink-0 border-b border-border/65 bg-bg`}
       >
-        <div className="flex items-center gap-2 px-2 py-2">
+        <div className="flex items-center gap-1.5 px-4 py-2">
           <button
             onClick={cancel}
-            className="rounded-full p-2 active:bg-surface-2"
+            className="-ml-2 rounded-full p-2 active:bg-surface-2"
             aria-label="Cancel"
           >
             <BackIcon />
           </button>
-          <h1 className="flex-1 text-lg font-semibold">New message</h1>
+          <h1 className="min-w-0 flex-1 truncate text-lg font-medium">New message</h1>
           <input
             ref={fileInputRef}
             type="file"
@@ -607,31 +674,36 @@ export function Compose() {
           >
             <PaperclipIcon />
           </button>
-          <div className="relative flex items-center">
-            <button
-              onClick={() => void send()}
-              disabled={!canSend}
-              className="flex items-center gap-2 rounded-l-full bg-accent px-4 py-2 text-sm font-medium text-on-accent transition active:scale-95 disabled:opacity-40"
+          <div className="relative shrink-0">
+            <div
+              className={`flex h-10 overflow-hidden rounded-full bg-accent text-on-accent ${canSend ? '' : 'opacity-40'}`}
             >
-              {sending ? (
-                <Spinner className="border-white/70 size-4" />
-              ) : (
-                <SendIcon className="size-4" />
-              )}
-              Send
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setScheduleAt((v) => v || toLocalInputValue(new Date(Date.now() + 60 * 60 * 1000)));
-                setScheduleOpen((o) => !o);
-              }}
-              disabled={!canSend}
-              aria-label="Send later"
-              className="flex items-center rounded-r-full border-l border-on-accent/25 bg-accent px-2 py-2 text-on-accent transition active:scale-95 disabled:opacity-40"
-            >
-              <ClockIcon className="size-4" />
-            </button>
+              <button
+                type="button"
+                onClick={() => void send()}
+                disabled={!canSend}
+                className="flex items-center gap-2 rounded-l-full pl-3.5 pr-3 text-sm font-medium enabled:hover:bg-on-accent/10 enabled:active:bg-on-accent/15 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-on-accent"
+              >
+                {sending ? <Spinner className="size-4" /> : <SendIcon className="size-4" />}
+                Send
+              </button>
+              <span aria-hidden="true" className="my-2.5 w-px bg-on-accent/20" />
+              <button
+                type="button"
+                onClick={() => {
+                  setScheduleAt(
+                    (v) => v || toLocalInputValue(new Date(Date.now() + 60 * 60 * 1000)),
+                  );
+                  setScheduleOpen((o) => !o);
+                }}
+                disabled={!canSend}
+                aria-label="Send later"
+                aria-expanded={scheduleOpen}
+                className="flex w-10 items-center justify-center rounded-r-full enabled:hover:bg-on-accent/10 enabled:active:bg-on-accent/15 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-on-accent"
+              >
+                <ClockIcon className="size-4" />
+              </button>
+            </div>
             {scheduleOpen && (
               <div className="absolute right-0 top-full z-20 mt-2 w-72 rounded-xl border border-border bg-surface-2 p-3 shadow-lg">
                 <p className="mb-2 text-sm font-medium text-fg">Send later</p>
@@ -672,17 +744,24 @@ export function Compose() {
         </div>
       </header>
 
-      <main className={`flex-1 overflow-y-auto no-scrollbar`}>
-        <div className={`${READING_COLUMN} ${PAGE}`}>
+      <RichTextEditor
+        initialHtml={editorSeed}
+        resetKey={seedKey}
+        onChange={setBodyHtml}
+        placeholder="Write your message…"
+        className="px-4 py-3"
+        onInlineImages={uploadInlineImages}
+      >
+        <div className="shrink-0">
           {error && <p className="px-4 pt-3 text-sm text-danger">{error}</p>}
 
           {(accounts?.length ?? 0) > 1 && (
-            <label className="flex items-center gap-3 border-b border-border px-4 py-2.5">
-              <span className="w-12 text-sm text-faint">From</span>
+            <label className={ADDRESS_ROW}>
+              <span className={FIELD_LABEL}>From</span>
               <select
                 value={fromAccount?.id ?? ''}
                 onChange={(e) => setAccountId(e.target.value)}
-                className="flex-1 bg-transparent text-[15px] outline-none"
+                className={FIELD_INPUT}
               >
                 {accounts?.map((a) => (
                   <option key={a.id} value={a.id} className="bg-surface">
@@ -693,102 +772,92 @@ export function Compose() {
             </label>
           )}
 
-          <div className="flex items-start gap-3 border-b border-border px-4 py-2.5">
-            <span className="w-12 pt-1 text-sm text-faint">To</span>
+          <div className={ADDRESS_ROW}>
+            <label className={FIELD_LABEL} htmlFor="compose-to">
+              To
+            </label>
             <RecipientInput
+              id="compose-to"
               value={to}
               onChange={setTo}
-              ariaLabel="To"
-              placeholder="recipient@example.com"
+              placeholder="Add recipients"
             />
-            {!showCc && (
-              <button
-                onClick={() => setShowCc(true)}
-                className="pt-1 text-xs text-accent"
-                type="button"
-              >
-                Cc
-              </button>
+            <button
+              onClick={() => setShowExtraRecipients((show) => !show)}
+              className="flex min-h-8 shrink-0 items-center gap-1 rounded-full px-1.5 text-xs font-medium text-accent hover:bg-surface active:bg-surface-2"
+              aria-expanded={showExtraRecipients}
+              aria-controls="compose-extra-recipients"
+              type="button"
+            >
+              Cc/Bcc
+              {!showExtraRecipients && extraRecipientCount > 0 ? ` (${extraRecipientCount})` : ''}
+              <ChevronDownIcon className={`size-3.5 ${showExtraRecipients ? 'rotate-180' : ''}`} />
+            </button>
+          </div>
+
+          <div id="compose-extra-recipients" hidden={!showExtraRecipients}>
+            {showExtraRecipients && (
+              <>
+                <div className={ADDRESS_ROW}>
+                  <label className={FIELD_LABEL} htmlFor="compose-cc">
+                    Cc
+                  </label>
+                  <RecipientInput id="compose-cc" value={cc} onChange={setCc} />
+                </div>
+                <div className={ADDRESS_ROW}>
+                  <label className={FIELD_LABEL} htmlFor="compose-bcc">
+                    Bcc
+                  </label>
+                  <RecipientInput id="compose-bcc" value={bcc} onChange={setBcc} />
+                </div>
+              </>
             )}
           </div>
 
-          {showCc && (
-            <div className="flex items-start gap-3 border-b border-border px-4 py-2.5">
-              <span className="w-12 pt-1 text-sm text-faint">Cc</span>
-              <RecipientInput value={cc} onChange={setCc} ariaLabel="Cc" />
-            </div>
-          )}
-
-          <div className="flex items-center gap-3 border-b border-border px-4 py-2.5">
-            <span className="w-12 text-sm text-faint">Subject</span>
+          <label className={ADDRESS_ROW}>
+            <span className={FIELD_LABEL}>Subject</span>
             <input
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
-              className="flex-1 bg-transparent text-[15px] outline-none"
+              className={FIELD_INPUT}
             />
-          </div>
+          </label>
 
-          {(attachments.length > 0 || uploads.some((u) => !u.isInline) || uploading > 0) && (
-            <div className="flex flex-wrap gap-2 border-b border-border px-4 py-2.5">
+          {(attachments.length > 0 || attachmentUploads.length > 0 || uploading > 0) && (
+            <div className="flex flex-wrap gap-1.5 border-b border-border/65 px-4 py-2">
               {attachments.map((a) => (
-                <span
-                  key={a.attachmentId}
-                  className="flex items-center gap-1.5 rounded-full bg-surface-2 px-3 py-1 text-xs"
-                >
-                  <PaperclipIcon className="size-3.5 text-faint" />
-                  <span className="max-w-[40vw] truncate">{a.filename || 'attachment'}</span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setAttachments((prev) =>
-                        prev.filter((x) => x.attachmentId !== a.attachmentId),
-                      )
-                    }
-                    className="text-faint active:text-fg"
-                    aria-label="Remove attachment"
-                  >
-                    ✕
-                  </button>
-                </span>
+                <AttachmentChip
+                  key={`${a.messageId}:${a.attachmentId}`}
+                  filename={a.filename || 'attachment'}
+                  onRemove={() =>
+                    setAttachments((prev) =>
+                      prev.filter(
+                        (x) => x.messageId !== a.messageId || x.attachmentId !== a.attachmentId,
+                      ),
+                    )
+                  }
+                />
               ))}
-              {uploads
-                .filter((u) => !u.isInline)
-                .map((u) => (
-                  <span
-                    key={u.uploadId}
-                    className="flex items-center gap-1.5 rounded-full bg-surface-2 px-3 py-1 text-xs"
-                  >
-                    <PaperclipIcon className="size-3.5 text-faint" />
-                    <span className="max-w-[40vw] truncate">{u.filename}</span>
-                    <button
-                      type="button"
-                      onClick={() => removeUpload(u.uploadId)}
-                      className="text-faint active:text-fg"
-                      aria-label="Remove attachment"
-                    >
-                      ✕
-                    </button>
-                  </span>
-                ))}
+              {attachmentUploads.map((u) => (
+                <AttachmentChip
+                  key={u.uploadId}
+                  filename={u.filename}
+                  onRemove={() => removeUpload(u.uploadId)}
+                />
+              ))}
               {uploading > 0 && (
-                <span className="flex items-center gap-1.5 rounded-full bg-surface-2 px-3 py-1 text-xs text-faint">
+                <span
+                  role="status"
+                  className="flex min-h-8 items-center gap-1.5 rounded-full bg-surface-2 px-2.5 text-xs text-muted"
+                >
                   <Spinner className="size-3.5" />
                   Uploading…
                 </span>
               )}
             </div>
           )}
-
-          <RichTextEditor
-            initialHtml={editorSeed}
-            resetKey={seedKey}
-            onChange={setBodyHtml}
-            placeholder="Write your message…"
-            className="min-h-[40vh] px-4 py-3"
-            onInlineImages={uploadInlineImages}
-          />
         </div>
-      </main>
+      </RichTextEditor>
 
       <ConfirmDialog
         open={confirmDiscard}

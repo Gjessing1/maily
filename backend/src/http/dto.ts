@@ -101,5 +101,6 @@ export function toMessageDetailDto(
     references: m.references,
     to: parseAddresses(m.toAddresses),
     cc: parseAddresses(m.ccAddresses),
+    ...(m.bccAddresses && { bcc: parseAddresses(m.bccAddresses) }),
   };
 }

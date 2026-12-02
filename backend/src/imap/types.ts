@@ -40,6 +40,7 @@ export interface ParsedMessage {
   /** Original To/Cc recipients (from the IMAP envelope) — persisted for reply-all. */
   to: EmailAddress[];
   cc: EmailAddress[];
+  bcc?: EmailAddress[];
   snippet: string | null;
   bodyText: string | null;
   bodyHtml: string | null;

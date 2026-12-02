@@ -88,7 +88,15 @@ export function Outbox() {
                 <li key={e.id} className="flex items-center gap-3 px-4 py-3">
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[15px] text-fg">{e.subject || '(no subject)'}</p>
-                    <p className="truncate text-xs text-faint">To: {(e.to ?? []).join(', ')}</p>
+                    {Boolean(e.to?.length) && (
+                      <p className="truncate text-xs text-faint">To: {e.to?.join(', ')}</p>
+                    )}
+                    {Boolean(e.cc?.length) && (
+                      <p className="truncate text-xs text-faint">Cc: {e.cc?.join(', ')}</p>
+                    )}
+                    {Boolean(e.bcc?.length) && (
+                      <p className="truncate text-xs text-faint">Bcc: {e.bcc?.join(', ')}</p>
+                    )}
                     <p className="mt-0.5 text-xs text-accent">Sends {formatDue(e.dueAt)}</p>
                   </div>
                   <button

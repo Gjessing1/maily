@@ -20,6 +20,7 @@ import { ContactEditor } from './ContactEditor';
 import { CheckIcon, PlusIcon, UsersIcon } from '../ui/icons';
 
 interface Props {
+  id?: string;
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
@@ -67,7 +68,7 @@ function formatRecipient(c: ContactDto): string {
   return c.name ? `${c.name} <${c.email}>` : c.email;
 }
 
-export function RecipientInput({ value, onChange, placeholder, autoFocus, ariaLabel }: Props) {
+export function RecipientInput({ id, value, onChange, placeholder, autoFocus, ariaLabel }: Props) {
   const [focused, setFocused] = useState(false);
   const [open, setOpen] = useState(false);
   // True when the picker was opened by the address-book button (browse the whole book)
@@ -262,8 +263,8 @@ export function RecipientInput({ value, onChange, placeholder, autoFocus, ariaLa
   }
 
   return (
-    <div className="relative flex-1">
-      <div className="flex flex-wrap items-center gap-1.5">
+    <div className="relative min-w-0 flex-1">
+      <div className="flex min-h-8 flex-wrap items-center gap-1.5">
         {chips.map((chip, i) => {
           const valid = isValidEmail(chip);
           return (
@@ -289,6 +290,7 @@ export function RecipientInput({ value, onChange, placeholder, autoFocus, ariaLa
           );
         })}
         <input
+          id={id}
           ref={inputRef}
           value={inputText}
           onChange={(e) => setInput(e.target.value)}
@@ -310,7 +312,7 @@ export function RecipientInput({ value, onChange, placeholder, autoFocus, ariaLa
           aria-expanded={open}
           aria-controls={listId}
           placeholder={chips.length ? '' : placeholder}
-          className="min-w-[10ch] flex-1 bg-transparent text-[15px] outline-none placeholder:text-faint"
+          className="min-h-8 min-w-[9ch] flex-1 bg-transparent text-base outline-none placeholder:text-faint md:text-[15px]"
         />
         <button
           type="button"

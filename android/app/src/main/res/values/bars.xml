@@ -10,6 +10,7 @@
 -->
 <resources>
     <color name="systemBarBackground">#ffffff</color>
+    <color name="mailyTextHandle">#44597b</color>
     <!-- "Light bar" = light background, so the system paints dark icons onto it. -->
     <bool name="lightSystemBars">true</bool>
 </resources>

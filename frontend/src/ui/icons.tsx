@@ -294,6 +294,12 @@ export const ItalicIcon = (p: IconProps) => (
   </Base>
 );
 
+export const UnderlineIcon = (p: IconProps) => (
+  <Base {...p}>
+    <path d="M6 4v7a6 6 0 0 0 12 0V4M4 21h16" />
+  </Base>
+);
+
 export const ListIcon = (p: IconProps) => (
   <Base {...p}>
     <path d="M8 6h13M8 12h13M8 18h13" />

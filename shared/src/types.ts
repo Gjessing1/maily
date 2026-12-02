@@ -76,6 +76,8 @@ export interface MessageDetailDto extends MessageDto {
   /** Original To/Cc recipients — drives reply-all (empty for older pre-migration mail). */
   to: EmailAddress[];
   cc: EmailAddress[];
+  /** Blind recipients, when present on a stored draft. */
+  bcc?: EmailAddress[];
   /**
    * What the enrichers extracted, for the reader's passive fact cards. Optional: bodies
    * cached before this field existed have none, and the reader just shows no cards.
@@ -875,6 +877,8 @@ export interface OutboxEntry {
   /** Send-only summary so the list can render without re-fetching the payload. */
   subject?: string | null;
   to?: string[];
+  cc?: string[];
+  bcc?: string[];
 }
 
 /** Server response to POST /send: the action is queued, not sent yet (undo window / schedule). */
