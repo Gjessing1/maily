@@ -539,9 +539,7 @@ export function Home() {
                 return (
                   <Fragment key={id}>
                     {showSections && i === 0 && <SectionLabel>Unread</SectionLabel>}
-                    {showSections && i === unreadCount && (
-                      <SectionLabel divider>Everything else</SectionLabel>
-                    )}
+                    {showSections && i === unreadCount && <SectionLabel divider>Read</SectionLabel>}
                     <MessageRow
                       message={repr}
                       onDelete={handleDelete}

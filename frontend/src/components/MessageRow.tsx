@@ -239,8 +239,16 @@ export function MessageRow({
           onContextMenu={onContextMenu}
           // The divider is inset to start under the text column (px-4 + 36px avatar +
           // gap), so rows read as a list without a full-bleed rule cutting the avatars.
+          // Unread rows get a full-bleed, square-edged tint (bg-unread-row) so they
+          // stand out while scrolling without breaking the continuous list.
           className={`relative flex min-w-0 flex-1 items-start gap-3 px-4 py-2.5 transition-colors after:absolute after:bottom-0 after:left-16 after:right-0 after:h-px after:bg-border/45 active:bg-surface-2 ${
-            checked ? 'bg-accent-soft' : selected ? 'bg-surface-2' : ''
+            checked
+              ? 'bg-accent-soft'
+              : selected
+                ? 'bg-surface-2'
+                : message.seen
+                  ? ''
+                  : 'bg-unread-row'
           }`}
         >
           {checked ? (
@@ -349,25 +357,28 @@ export function MessageRow({
                       message.flagged ? '' : hoverReveal
                     }`}
                   >
+                    {/* Unstarred outline is dimmed so the filled accent star stands out. */}
                     <StarIcon
-                      className={`size-5 ${message.flagged ? 'text-accent' : 'text-faint'}`}
+                      className={`size-5 ${message.flagged ? 'text-accent' : 'text-faint/55'}`}
                       fill={message.flagged ? 'currentColor' : 'none'}
                     />
                   </span>
                 )}
                 {/* Fixed-width column (fits "28.11.25") so dates right-align in one
                     line down the list whatever their format. */}
-                <span className="min-w-12 whitespace-nowrap text-right text-xs tabular-nums text-faint">
+                <span
+                  className={`min-w-12 whitespace-nowrap text-right text-xs tabular-nums ${message.seen ? 'text-muted' : 'text-unread'}`}
+                >
                   {shortDate(message.receivedAt ?? message.sentAt)}
                 </span>
               </span>
             </div>
 
             <div className="flex items-center gap-1.5">
-              {/* A step below the sender: never bolder than regular, and toned down so
-                  the name leads. Unread keeps a touch more contrast than read. */}
+              {/* A step below the sender: medium (not semibold) when unread, regular and
+                  toned down when read, so the name still leads. */}
               <span
-                className={`truncate text-sm leading-5 ${message.seen ? 'text-fg/75' : 'text-fg/90'}`}
+                className={`truncate text-sm leading-5 ${message.seen ? 'text-fg/75' : 'font-medium text-fg/90'}`}
               >
                 {message.subject || '(no subject)'}
               </span>
