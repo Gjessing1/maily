@@ -298,12 +298,6 @@ export function MessageRow({
                   : 'bg-unread-row'
           }`}
         >
-          {/* Unread dot lives in the row's left padding, out of the text flow, so
-              sender, subject and preview share one left edge whether read or not.
-              Vertically centred on the sender line (py-2.5 + half of its h-6). */}
-          {!message.seen && (
-            <span className="absolute left-1 top-[18px] size-2 rounded-full bg-unread" />
-          )}
           {checked ? (
             <div
               role="checkbox"
@@ -329,6 +323,16 @@ export function MessageRow({
               <span className="absolute inset-0 flex items-center justify-center rounded-full bg-black/25 text-white opacity-0 transition-opacity group-hover/avatar:opacity-100">
                 <CheckIcon className="size-5" />
               </span>
+              {/* Unread dot as a status badge on the avatar's bottom-right, so it takes
+                  no text width and sender, subject and preview share one left edge.
+                  The ring matches the row fill to cut it cleanly out of the avatar. */}
+              {!message.seen && (
+                <span
+                  className={`absolute -bottom-px -right-px size-2.5 rounded-full bg-unread ring-2 ${
+                    selected ? 'ring-selected-row' : 'ring-unread-row'
+                  }`}
+                />
+              )}
             </div>
           )}
 
