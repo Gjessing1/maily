@@ -245,7 +245,7 @@ export function MessageRow({
             checked
               ? 'bg-accent-soft'
               : selected
-                ? 'bg-surface-2'
+                ? 'bg-selected-row'
                 : message.seen
                   ? ''
                   : 'bg-unread-row'

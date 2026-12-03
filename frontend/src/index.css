@@ -29,8 +29,11 @@
   --color-accent-soft: #2a3240;
   --color-unread: #a2b4d1;
   /* Unread list row: a faint cool lift off --color-bg, full-bleed, so unread mail reads
-     as a band while scrolling. Stays below --color-surface-2 (open/pressed row). */
+     as a band while scrolling. Kept well below --color-selected-row so a run of unread
+     rows (tall on tablets) never turns into a heavy block. */
   --color-unread-row: #1b1f27;
+  /* Currently open message in the split reading pane: the strongest list-row fill. */
+  --color-selected-row: #262930;
   --color-danger: #f0707a;
   /* Selected container (drawer indicator, chosen option): a dim slate, not a strong fill. */
   --color-tonal: #343d4c;
@@ -72,7 +75,8 @@
   --color-on-accent: #ffffff;
   --color-accent-soft: #e3e8f0;
   --color-unread: #44597b;
-  --color-unread-row: #f1f4f9;
+  --color-unread-row: #f7f9fc;
+  --color-selected-row: #e4ebf3;
   --color-danger: #c8323f;
   --color-tonal: #dde4ef;
   --color-on-tonal: #1b2638;
