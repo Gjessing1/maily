@@ -49,6 +49,7 @@ import {
   SearchIcon,
   TrashIcon,
 } from '../ui/icons';
+import { ReaderPlaceholder } from '../components/ReaderPlaceholder';
 
 const ReaderView = lazy(() => import('./Reader').then((m) => ({ default: m.ReaderView })));
 
@@ -69,10 +70,23 @@ function rememberInbox(key: string, position: InboxPosition): void {
 }
 
 /** Subtle section header dividing the unread/read groups (Gmail-desktop style). */
-function SectionLabel({ children, divider }: { children: string; divider?: boolean }) {
+function SectionLabel({
+  children,
+  count,
+  divider,
+}: {
+  children: string;
+  count?: number;
+  divider?: boolean;
+}) {
   return (
-    <div className={`px-4 pb-0.5 text-sm font-medium text-muted ${divider ? 'pt-2.5' : 'pt-1'}`}>
+    <div
+      className={`flex items-baseline gap-1.5 px-4 pb-0.5 text-sm font-semibold text-muted ${divider ? 'pt-2.5' : 'pt-1'}`}
+    >
       {children}
+      {count != null && (
+        <span className="text-xs font-medium tabular-nums text-faint">{count}</span>
+      )}
     </div>
   );
 }
@@ -538,7 +552,9 @@ export function Home() {
                     : undefined;
                 return (
                   <Fragment key={id}>
-                    {showSections && i === 0 && <SectionLabel>Unread</SectionLabel>}
+                    {showSections && i === 0 && (
+                      <SectionLabel count={unreadCount}>Unread</SectionLabel>
+                    )}
                     {showSections && i === unreadCount && <SectionLabel divider>Read</SectionLabel>}
                     <MessageRow
                       message={repr}
@@ -609,9 +625,7 @@ export function Home() {
                   <ReaderView id={selectedId} onClose={closeReader} embedded />
                 </Suspense>
               ) : (
-                <div className="flex h-full items-center justify-center px-6 text-center text-sm text-faint">
-                  Select a message to read it here.
-                </div>
+                <ReaderPlaceholder />
               )}
             </div>
           </div>

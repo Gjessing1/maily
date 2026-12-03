@@ -10,6 +10,10 @@ const SWIPE_COMMIT = 96;
 const SWIPE_MAX = 120;
 /** Press-and-hold this long (without moving) enters multi-select mode. */
 const LONG_PRESS_MS = 450;
+// Whether the primary pointer can hover (mouse/trackpad). Touch tablets are wide but
+// can't hover, so they keep the touch row layout instead of hover-revealed actions.
+const CAN_HOVER =
+  typeof window !== 'undefined' && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 
 /** Background colour + icon shown behind the row while swiping in a given direction. */
 function swipeReveal(action: SwipeAction, seen: boolean) {
@@ -200,12 +204,55 @@ export function MessageRow({
   const rightReveal = rightLive && dx > 0 ? swipeReveal(swipeRight, message.seen) : null;
   const leftReveal = leftLive && dx < 0 ? swipeReveal(swipeLeft, message.seen) : null;
 
-  // Desktop hover affordance: the trailing action icons sit hidden at rest and fade
-  // in on row hover (or keyboard focus-within for a11y). A flagged star stays visible
-  // so starred state reads at a glance. Mobile keeps the icons always-on (no hover).
-  const hoverReveal = isWide
-    ? 'opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100'
-    : '';
+  // Pointer (mouse) layouts group every row action on the right and swap them in for
+  // the account label + timestamp on hover or keyboard focus. Both sets share one grid
+  // cell sized to the wider of the two, so the swap never moves the sender name. Touch
+  // devices (phones and tablets) have no hover: they keep the always-visible star
+  // toggle and use swipe gestures for read/delete.
+  const hoverActions = isWide && CAN_HOVER && !readOnly && !selectionMode;
+  const reveal =
+    'pointer-events-none opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-has-[:focus-visible]:pointer-events-auto group-has-[:focus-visible]:opacity-100';
+  const conceal = 'transition-opacity group-hover:opacity-0 group-has-[:focus-visible]:opacity-0';
+
+  const accountChip = accountTag && (
+    <span
+      className="tonal-chip max-w-[28vw] truncate rounded-full px-1 text-[10px] font-medium leading-4"
+      style={tonalHue(accountTag.hue)}
+      title={accountTag.label}
+    >
+      {accountTag.label}
+    </span>
+  );
+  // Fixed-width column (fits "28.11.25") so dates right-align in one line down the
+  // list whatever their format.
+  const dateLabel = (
+    <span
+      className={`min-w-12 whitespace-nowrap text-right text-xs tabular-nums ${message.seen ? 'text-muted' : 'text-unread'}`}
+    >
+      {shortDate(message.receivedAt ?? message.sentAt)}
+    </span>
+  );
+  // Rendered as role="button" spans (not <button>) so they stay valid inside the row's
+  // <Link> anchor — the avatar uses the same pattern.
+  const starToggle = onToggleFlag && (
+    <span
+      role="button"
+      tabIndex={0}
+      aria-label={message.flagged ? 'Unstar' : 'Star'}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onToggleFlag(message.id, !message.flagged);
+      }}
+      className="cursor-pointer rounded p-0.5 transition-colors active:bg-surface-2"
+    >
+      {/* Unstarred outline is dimmed so the filled accent star stands out. */}
+      <StarIcon
+        className={`size-5 ${message.flagged ? 'text-accent' : 'text-faint/55'}`}
+        fill={message.flagged ? 'currentColor' : 'none'}
+      />
+    </span>
+  );
 
   return (
     <div className="group relative overflow-hidden">
@@ -251,6 +298,12 @@ export function MessageRow({
                   : 'bg-unread-row'
           }`}
         >
+          {/* Unread dot lives in the row's left padding, out of the text flow, so
+              sender, subject and preview share one left edge whether read or not.
+              Vertically centred on the sender line (py-2.5 + half of its h-6). */}
+          {!message.seen && (
+            <span className="absolute left-1 top-[18px] size-2 rounded-full bg-unread" />
+          )}
           {checked ? (
             <div
               role="checkbox"
@@ -281,7 +334,6 @@ export function MessageRow({
 
           <div className="min-w-0 flex-1">
             <div className="flex h-6 items-center gap-2">
-              {!message.seen && <span className="size-2 shrink-0 rounded-full bg-unread" />}
               <span
                 className={`truncate text-[15px] leading-6 ${message.seen ? 'text-fg' : 'font-semibold text-fg'}`}
               >
@@ -292,86 +344,64 @@ export function MessageRow({
                   {threadCount}
                 </span>
               )}
-              <span className="ml-auto flex shrink-0 items-center gap-1.5">
-                {/* Action icons sit to the LEFT of the date/timestamp. On mobile the
-                    read/unread + delete actions live on the swipe gestures, so only the
-                    star shows; desktop reveals all three on hover (see hoverReveal).
-                    Rendered as role="button" spans (not <button>) so they stay valid
-                    inside the row's <Link> anchor — the avatar uses the same pattern. */}
-                {!readOnly && !selectionMode && isWide && onToggleRead && (
-                  <span
-                    role="button"
-                    tabIndex={0}
-                    aria-label={message.seen ? 'Mark as unread' : 'Mark as read'}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      onToggleRead(message.id, !message.seen);
-                    }}
-                    className={`cursor-pointer rounded p-0.5 text-faint transition-colors hover:text-fg active:bg-surface-2 ${hoverReveal}`}
-                  >
-                    {message.seen ? (
-                      <MailIcon className="size-5" />
-                    ) : (
-                      <MailOpenIcon className="size-5 text-accent" />
+              {hoverActions ? (
+                <span className="ml-auto grid shrink-0 items-center justify-items-end">
+                  <span className={`flex items-center gap-1.5 [grid-area:1/1] ${conceal}`}>
+                    {accountChip}
+                    {message.flagged && (
+                      <span className="p-0.5">
+                        <StarIcon className="size-5 text-accent" fill="currentColor" />
+                      </span>
                     )}
+                    {dateLabel}
                   </span>
-                )}
-                {!readOnly && !selectionMode && isWide && onDelete && (
-                  <span
-                    role="button"
-                    tabIndex={0}
-                    aria-label="Delete"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      onDelete(message.id);
-                    }}
-                    className={`cursor-pointer rounded p-0.5 text-faint transition-colors hover:text-danger active:bg-surface-2 ${hoverReveal}`}
-                  >
-                    <TrashIcon className="size-5" />
+                  <span className={`flex items-center gap-1 [grid-area:1/1] ${reveal}`}>
+                    {onToggleRead && (
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        aria-label={message.seen ? 'Mark as unread' : 'Mark as read'}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          onToggleRead(message.id, !message.seen);
+                        }}
+                        className="cursor-pointer rounded p-0.5 text-faint transition-colors hover:text-fg active:bg-surface-2"
+                      >
+                        {message.seen ? (
+                          <MailIcon className="size-5" />
+                        ) : (
+                          <MailOpenIcon className="size-5 text-accent" />
+                        )}
+                      </span>
+                    )}
+                    {onDelete && (
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        aria-label="Delete"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          onDelete(message.id);
+                        }}
+                        className="cursor-pointer rounded p-0.5 text-faint transition-colors hover:text-danger active:bg-surface-2"
+                      >
+                        <TrashIcon className="size-5" />
+                      </span>
+                    )}
+                    {starToggle}
                   </span>
-                )}
-                {/* Badge sits left of the star so its varying width never shifts the
-                    star: star + fixed-width date form a stable right-hand column. */}
-                {accountTag && (
-                  <span
-                    className="tonal-chip max-w-[28vw] truncate rounded-full px-1 text-[10px] font-medium leading-4"
-                    style={tonalHue(accountTag.hue)}
-                    title={accountTag.label}
-                  >
-                    {accountTag.label}
-                  </span>
-                )}
-                {!readOnly && !selectionMode && onToggleFlag && (
-                  <span
-                    role="button"
-                    tabIndex={0}
-                    aria-label={message.flagged ? 'Unstar' : 'Star'}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      onToggleFlag(message.id, !message.flagged);
-                    }}
-                    className={`cursor-pointer rounded p-0.5 transition-colors active:bg-surface-2 ${
-                      message.flagged ? '' : hoverReveal
-                    }`}
-                  >
-                    {/* Unstarred outline is dimmed so the filled accent star stands out. */}
-                    <StarIcon
-                      className={`size-5 ${message.flagged ? 'text-accent' : 'text-faint/55'}`}
-                      fill={message.flagged ? 'currentColor' : 'none'}
-                    />
-                  </span>
-                )}
-                {/* Fixed-width column (fits "28.11.25") so dates right-align in one
-                    line down the list whatever their format. */}
-                <span
-                  className={`min-w-12 whitespace-nowrap text-right text-xs tabular-nums ${message.seen ? 'text-muted' : 'text-unread'}`}
-                >
-                  {shortDate(message.receivedAt ?? message.sentAt)}
                 </span>
-              </span>
+              ) : (
+                <span className="ml-auto flex shrink-0 items-center gap-1.5">
+                  {/* Badge sits left of the star so its varying width never shifts the
+                      star: star + fixed-width date form a stable right-hand column. */}
+                  {accountChip}
+                  {!readOnly && !selectionMode && starToggle}
+                  {dateLabel}
+                </span>
+              )}
             </div>
 
             <div className="flex items-center gap-1.5">

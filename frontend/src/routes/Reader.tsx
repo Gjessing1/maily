@@ -60,6 +60,7 @@ import { closePopout, isPopout, openPopout, usePopoutCapable } from '../ui/popou
 import { buildForward, buildMailto, buildReply, buildReplyAll } from '../state/replyPrefill';
 import { OFFLINE_READ_ONLY_MESSAGE, useOnlineStatus } from '../state/connectivity';
 import { GUTTER, PAGE, READING_COLUMN } from '../ui/layout';
+import { ReaderPlaceholder } from '../components/ReaderPlaceholder';
 
 /**
  * Message reader body. Driven by an explicit `id` + `onClose` so it works both as
@@ -412,11 +413,7 @@ export function ReaderView({
 
   // Embedded split pane with nothing selected yet → invitation placeholder.
   if (embedded && !id) {
-    return (
-      <div className="flex h-full items-center justify-center px-6 text-center text-sm text-faint">
-        Select a message to read it here.
-      </div>
-    );
+    return <ReaderPlaceholder />;
   }
 
   return (
