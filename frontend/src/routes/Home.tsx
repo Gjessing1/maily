@@ -435,9 +435,12 @@ export function Home() {
     return () => obs.disconnect();
   }, [hasMore, loadMore, messages]);
 
+  // In the split the list fills its pane (the frame around both panes is the column);
+  // on its own it centres in LIST_COLUMN over the gutter.
+  const listColumn = splitMode ? 'w-full' : LIST_COLUMN;
   const listPane = (
-    <div className={`flex h-full min-h-0 flex-col ${GUTTER}`}>
-      <header className={`${LIST_COLUMN} safe-top sticky top-0 z-10 bg-bg`}>
+    <div className={`flex h-full min-h-0 flex-col ${splitMode ? 'bg-bg' : GUTTER}`}>
+      <header className={`${listColumn} safe-top sticky top-0 z-10 bg-bg`}>
         {selectionMode ? (
           <div className="flex min-h-14 items-center gap-1 px-2 py-2">
             <button
@@ -531,7 +534,7 @@ export function Home() {
           refreshing={pull.refreshing}
           dragging={pull.dragging}
         />
-        <div className={`${LIST_COLUMN} ${PAGE}`}>
+        <div className={`${listColumn} ${PAGE}`}>
           {error && <p className="px-4 py-2 text-sm text-danger">Couldn’t refresh: {error}</p>}
 
           {loading ? (

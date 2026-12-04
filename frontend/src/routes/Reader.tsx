@@ -426,11 +426,14 @@ export function ReaderView({
     return <ReaderPlaceholder />;
   }
 
+  // Full screen, the message sits in a centred column over the gutter. Embedded, the split
+  // pane is already the column: fill it edge to edge so it stays attached to the list
+  // instead of floating, centred, with gutters on both sides.
+  const column = embedded ? 'w-full' : READING_COLUMN;
+
   return (
-    <div className={`flex h-full flex-col ${GUTTER}`}>
-      <header
-        className={`${READING_COLUMN} safe-top sticky top-0 z-10 border-b border-border bg-bg`}
-      >
+    <div className={`flex h-full flex-col ${embedded ? 'bg-bg' : GUTTER}`}>
+      <header className={`${column} safe-top sticky top-0 z-10 border-b border-border bg-bg`}>
         <div className="flex items-center gap-1 px-2 py-2">
           {!embedded && (
             <button
@@ -552,7 +555,7 @@ export function ReaderView({
       </header>
 
       <main className={`flex-1 overflow-y-auto no-scrollbar`}>
-        <div className={`${READING_COLUMN} ${PAGE}`}>
+        <div className={`${column} ${PAGE}`}>
           {loading ? (
             <div className="flex justify-center py-16">
               <Spinner />
