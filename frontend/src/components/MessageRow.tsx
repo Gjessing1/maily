@@ -209,10 +209,17 @@ export function MessageRow({
   // cell sized to the wider of the two, so the swap never moves the sender name. Touch
   // devices (phones and tablets) have no hover: they keep the always-visible star
   // toggle and use swipe gestures for read/delete.
+  //
+  // Hit-testing, not just looks: any opacity below 1 gives an element its own stacking
+  // context, which paints it ABOVE a plain sibling in the same cell. Faded to 0, the
+  // concealed label would still sit on top of the actions and swallow their clicks
+  // (they fell through to the row link and just opened the message). So the actions
+  // layer is explicitly stacked on top, and the hidden label stops taking pointer events.
   const hoverActions = isWide && CAN_HOVER && !readOnly && !selectionMode;
   const reveal =
-    'pointer-events-none opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-has-[:focus-visible]:pointer-events-auto group-has-[:focus-visible]:opacity-100';
-  const conceal = 'transition-opacity group-hover:opacity-0 group-has-[:focus-visible]:opacity-0';
+    'relative z-[1] pointer-events-none opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-has-[:focus-visible]:pointer-events-auto group-has-[:focus-visible]:opacity-100';
+  const conceal =
+    'transition-opacity group-hover:pointer-events-none group-hover:opacity-0 group-has-[:focus-visible]:pointer-events-none group-has-[:focus-visible]:opacity-0';
 
   const accountChip = accountTag && (
     <span
