@@ -108,6 +108,16 @@ export function buildReplyAll(detail: MessageDetailDto, accounts: AccountDto[]):
 }
 
 /**
+ * Whether "Reply all" would reach anyone beyond a plain reply — i.e. the message has more
+ * than one recipient once our own addresses are dropped. The reader shows the action only
+ * then, so a one-to-one message doesn't offer a second button that does the same thing.
+ */
+export function canReplyAll(detail: MessageDetailDto, accounts: AccountDto[]): boolean {
+  const { to = [], cc = [] } = buildReplyAll(detail, accounts);
+  return to.length + cc.length > 1;
+}
+
+/**
  * Compose prefill for a `mailto:` link tapped inside a message body — maily answers
  * those itself rather than handing the address to a foreign mail app. `accountId` is
  * the account the message arrived on, so the reply goes out from the same address.

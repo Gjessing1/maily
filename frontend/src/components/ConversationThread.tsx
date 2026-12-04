@@ -15,10 +15,17 @@ import { OFFLINE_READ_ONLY_MESSAGE } from '../state/connectivity';
 import { showNotice } from '../state/undo';
 import { usePrefs } from '../state/prefs';
 import { isImageDomainTrusted, senderDomain, trustImageDomain } from '../state/trustedImages';
-import { buildForward, buildMailto, buildReply, buildReplyAll } from '../state/replyPrefill';
-import { fullDate, senderName, shortDate } from '../ui/format';
+import {
+  buildForward,
+  buildMailto,
+  buildReply,
+  buildReplyAll,
+  canReplyAll,
+} from '../state/replyPrefill';
+import { readerDate, senderName, shortDate } from '../ui/format';
+import { recipientSummary } from '../ui/recipients';
 import { billingDocuments, FactCards } from './FactCards';
-import { AddSenderPrompt, joinAddrs, MessageHeaderDetails, SenderAvatar } from './MessageHeader';
+import { MessageHeaderDetails, SenderAvatar } from './MessageHeader';
 import { hasRemoteImages, MailHtml, MailText } from './MailBody';
 import { AttachmentChip } from './AttachmentChip';
 import { ImageAttachment, isImageAttachment } from './ImageAttachment';
@@ -107,6 +114,7 @@ function ConversationMessage({
         <SenderAvatar
           name={message.fromName}
           address={message.fromAddress}
+          accountId={message.accountId}
           seed={message.id}
           className="size-9 text-xs"
         />
@@ -127,7 +135,9 @@ function ConversationMessage({
                 <StarIcon className="size-3.5 shrink-0 text-accent" fill="currentColor" />
               )}
               {hasAttachment && <PaperclipIcon className="size-3.5 shrink-0 text-faint" />}
-              <span className="ml-auto shrink-0 text-xs text-faint">{shortDate(date)}</span>
+              <span className="ml-auto shrink-0 text-xs text-faint">
+                {expanded ? readerDate(date) : shortDate(date)}
+              </span>
             </span>
             {/* Collapsed only: snippet preview. Expanded, the recipient/date line below
                 takes over (and doubles as the From/To/Cc disclosure). */}
@@ -143,7 +153,7 @@ function ConversationMessage({
         </button>
       </div>
 
-      {/* Expanded: recipients + date, tappable for the full header block — same
+      {/* Expanded: short recipient line ("to me"), tappable for the full header block — same
           affordance a standalone message gets in the reader. */}
       {expanded && (
         <div className="px-4 pb-3 pl-16">
@@ -153,8 +163,13 @@ function ConversationMessage({
             className="flex w-full items-center gap-2 text-left"
           >
             <span className="min-w-0 flex-1 truncate text-xs text-faint">
-              {detail && detail.to.length > 0 ? `to ${joinAddrs(detail.to)} · ` : ''}
-              {fullDate(date)}
+              {(detail &&
+                recipientSummary(
+                  detail.to,
+                  detail.cc,
+                  accounts.map((a) => a.email),
+                )) ||
+                'Details'}
             </span>
             <ChevronDownIcon
               className={`size-3.5 shrink-0 text-faint transition-transform ${detailsOpen ? 'rotate-180' : ''}`}
@@ -165,9 +180,6 @@ function ConversationMessage({
               <MessageHeaderDetails detail={detail} />
             </div>
           )}
-          {/* Only on the message the user opened — an offer on every collapsed card in a
-              long thread would be exactly the backlog to avoid. */}
-          <AddSenderPrompt name={message.fromName} address={message.fromAddress} />
         </div>
       )}
 
@@ -260,18 +272,20 @@ function ConversationMessage({
                 >
                   <ReplyIcon className="text-fg" />
                 </button>
-                <button
-                  onClick={() =>
-                    navigate('/compose', {
-                      state: { ...buildReplyAll(detail, accounts), fresh: true },
-                    })
-                  }
-                  disabled={readOnly}
-                  className="rounded-full p-2 active:bg-surface-2 disabled:opacity-35"
-                  aria-label="Reply all"
-                >
-                  <ReplyAllIcon className="text-fg" />
-                </button>
+                {canReplyAll(detail, accounts) && (
+                  <button
+                    onClick={() =>
+                      navigate('/compose', {
+                        state: { ...buildReplyAll(detail, accounts), fresh: true },
+                      })
+                    }
+                    disabled={readOnly}
+                    className="rounded-full p-2 active:bg-surface-2 disabled:opacity-35"
+                    aria-label="Reply all"
+                  >
+                    <ReplyAllIcon className="text-fg" />
+                  </button>
+                )}
                 <button
                   onClick={() =>
                     navigate('/compose', { state: { ...buildForward(detail), fresh: true } })

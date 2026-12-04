@@ -22,13 +22,7 @@ import { AttachmentChip } from '../components/AttachmentChip';
 import { ImageAttachment, isImageAttachment } from '../components/ImageAttachment';
 import { AddToCalendar } from '../components/AddToCalendar';
 import { billingDocuments, FactCards } from '../components/FactCards';
-import {
-  fmtAddr,
-  joinAddrs,
-  AddSenderPrompt,
-  MessageHeaderDetails,
-  SenderAvatar,
-} from '../components/MessageHeader';
+import { fmtAddr, MessageHeaderDetails, SenderAvatar } from '../components/MessageHeader';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { OverflowMenu, type OverflowItem } from '../components/OverflowMenu';
 import { RuleEditor, type RuleSeed } from '../components/RuleEditor';
@@ -55,9 +49,16 @@ import {
   StarIcon,
   TrashIcon,
 } from '../ui/icons';
-import { fullDate, senderName } from '../ui/format';
+import { readerDate, senderName } from '../ui/format';
+import { recipientSummary } from '../ui/recipients';
 import { closePopout, isPopout, openPopout, usePopoutCapable } from '../ui/popout';
-import { buildForward, buildMailto, buildReply, buildReplyAll } from '../state/replyPrefill';
+import {
+  buildForward,
+  buildMailto,
+  buildReply,
+  buildReplyAll,
+  canReplyAll,
+} from '../state/replyPrefill';
 import { OFFLINE_READ_ONLY_MESSAGE, useOnlineStatus } from '../state/connectivity';
 import { GUTTER, PAGE, READING_COLUMN } from '../ui/layout';
 import { ReaderPlaceholder } from '../components/ReaderPlaceholder';
@@ -312,7 +313,14 @@ export function ReaderView({
   const ownMail = isDraft || inRole('sent');
   const fromAddress = detail?.fromAddress?.trim().toLowerCase() || null;
   const fromDomain = senderDomain(fromAddress);
+  // Reply all only when it reaches more people than Reply would.
+  const showReplyAll = Boolean(detail && canReplyAll(detail, accounts ?? []));
   const overflowItems: OverflowItem[] = [
+    {
+      label: flagged ? 'Unstar' : 'Star',
+      icon: <StarIcon className={`size-4 ${flagged ? 'fill-accent text-accent' : ''}`} />,
+      onClick: toggleStar,
+    },
     ...(isDraft
       ? []
       : [{ label: 'Forward', icon: <ForwardIcon className="size-4" />, onClick: forward }]),
@@ -398,6 +406,8 @@ export function ReaderView({
       });
   }
 
+  const ownAddresses = (accounts ?? []).map((a) => a.email);
+  const date = detail ? (detail.sentAt ?? detail.receivedAt) : null;
   const visibleAttachments = detail?.attachments.filter((a) => !a.isInline) ?? [];
   const documents = billingDocuments(detail?.facts);
   // A trusted sender domain bypasses blocking automatically; otherwise the per-message
@@ -489,14 +499,6 @@ export function ReaderView({
                 {seen ? <MailIcon className="text-fg" /> : <MailOpenIcon className="text-accent" />}
               </button>
               <button
-                onClick={toggleStar}
-                disabled={!online}
-                className="rounded-full p-2 active:bg-surface-2 disabled:opacity-35"
-                aria-label="Flag"
-              >
-                <StarIcon className={flagged ? 'fill-accent text-accent' : 'text-fg'} />
-              </button>
-              <button
                 onClick={archive}
                 disabled={!online}
                 className="rounded-full p-2 active:bg-surface-2 disabled:opacity-35"
@@ -531,14 +533,16 @@ export function ReaderView({
                   >
                     <ReplyIcon className="text-fg" />
                   </button>
-                  <button
-                    onClick={replyAll}
-                    disabled={!online}
-                    className="rounded-full p-2 active:bg-surface-2 disabled:opacity-35"
-                    aria-label="Reply all"
-                  >
-                    <ReplyAllIcon className="text-fg" />
-                  </button>
+                  {showReplyAll && (
+                    <button
+                      onClick={replyAll}
+                      disabled={!online}
+                      className="rounded-full p-2 active:bg-surface-2 disabled:opacity-35"
+                      aria-label="Reply all"
+                    >
+                      <ReplyAllIcon className="text-fg" />
+                    </button>
+                  )}
                 </>
               )}
               <OverflowMenu items={overflowItems} disabled={!online} />
@@ -580,6 +584,15 @@ export function ReaderView({
               <div className="px-4 pb-4 pt-3">
                 <h1 className="text-xl font-semibold leading-snug">
                   {detail.subject || '(no subject)'}
+                  {/* Star moved to the ⋯ menu; a starred message still says so here. */}
+                  {flagged && (
+                    <StarIcon
+                      className="ml-1.5 inline size-4 -translate-y-px fill-accent text-accent"
+                      role="img"
+                      aria-hidden={false}
+                      aria-label="Starred"
+                    />
+                  )}
                 </h1>
                 {detail.localOnly && (
                   <span
@@ -593,6 +606,7 @@ export function ReaderView({
                   <SenderAvatar
                     name={detail.fromName}
                     address={detail.fromAddress}
+                    accountId={detail.accountId}
                     seed={detail.id}
                     className="size-10 text-sm"
                   />
@@ -606,9 +620,9 @@ export function ReaderView({
                         {senderName(detail.fromName, detail.fromAddress)}
                       </p>
                       <p className="truncate text-xs text-faint">
-                        {detail.to.length ? `to ${joinAddrs(detail.to)}` : ''}
-                        {detail.to.length ? ' · ' : ''}
-                        {fullDate(detail.sentAt ?? detail.receivedAt)}
+                        {[recipientSummary(detail.to, detail.cc, ownAddresses), readerDate(date)]
+                          .filter(Boolean)
+                          .join(' · ')}
                       </p>
                     </div>
                     <ChevronDownIcon
@@ -622,8 +636,6 @@ export function ReaderView({
                     <MessageHeaderDetails detail={detail} />
                   </div>
                 )}
-
-                <AddSenderPrompt name={detail.fromName} address={detail.fromAddress} />
               </div>
 
               <FactCards facts={detail.facts} />

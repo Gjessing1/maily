@@ -45,6 +45,35 @@ export function shortDate(iso: string | null): string {
   return numericDate(d, fmt, { shortYear: true });
 }
 
+/**
+ * Compact timestamp for the reader's sender line: only the time for today, "Yesterday" /
+ * a weekday (with the time) for the past week, and a plain date beyond that. The full
+ * timestamp stays in the expanded header details ({@link fullDate}).
+ */
+export function readerDate(iso: string | null, now: Date = new Date()): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const time = d.toLocaleTimeString(undefined, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+  const dayStart = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  // Calendar days between the two dates (rounded: DST days are 23h/25h long).
+  const days = Math.round((dayStart(now) - dayStart(d)) / 86_400_000);
+  if (days === 0) return time;
+  if (days === 1) return `Yesterday, ${time}`;
+  if (days > 1 && days < 7) {
+    return `${d.toLocaleDateString(undefined, { weekday: 'short' })}, ${time}`;
+  }
+  const fmt = getPrefs().dateFormat;
+  if (fmt === 'system' && d.getFullYear() === now.getFullYear()) {
+    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  }
+  return numericDate(d, fmt);
+}
+
 /** Full timestamp for the reader header. */
 export function fullDate(iso: string | null): string {
   if (!iso) return '';

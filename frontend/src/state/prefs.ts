@@ -115,12 +115,6 @@ export interface Prefs {
    * it never rewrites the card on Radicale or leaks into other CardDAV clients.
    */
   favoriteContacts: string[];
-  /**
-   * Lowercased addresses whose "add as contact" prompt the user dismissed. The reader
-   * offers the prompt once per unknown sender; dismissing it is permanent and synced, so
-   * the offer can never accumulate into a backlog of senders to triage.
-   */
-  dismissedContactPrompts: string[];
 }
 
 const DEFAULTS: Prefs = {
@@ -152,7 +146,6 @@ const DEFAULTS: Prefs = {
   cleanupLargeMinMb: 10,
   hiddenContactBooks: [],
   favoriteContacts: [],
-  dismissedContactPrompts: [],
 };
 
 /** Prefs that suit a screen rather than the user: never pushed, and a server copy is ignored. */
