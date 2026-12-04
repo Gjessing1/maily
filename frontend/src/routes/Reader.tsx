@@ -430,6 +430,10 @@ export function ReaderView({
   // pane is already the column: fill it edge to edge so it stays attached to the list
   // instead of floating, centred, with gutters on both sides.
   const column = embedded ? 'w-full' : READING_COLUMN;
+  // Breathing room between the toolbar's border and the subject. A phone keeps it to the
+  // 16px side inset; a wide window — and always the split pane, where the toolbar runs
+  // edge to edge right above the subject — gets more, so the title doesn't hug the bar.
+  const subjectTop = embedded ? 'pt-6' : 'pt-4 md:pt-6';
 
   return (
     <div className={`flex h-full flex-col ${embedded ? 'bg-bg' : GUTTER}`}>
@@ -568,7 +572,7 @@ export function ReaderView({
             </p>
           ) : detail && threaded ? (
             <article>
-              <div className="px-4 pb-3 pt-3">
+              <div className={`px-4 pb-3 ${subjectTop}`}>
                 <h1 className="text-xl font-semibold leading-snug">
                   {detail.subject || '(no subject)'}
                 </h1>
@@ -584,7 +588,7 @@ export function ReaderView({
             </article>
           ) : detail ? (
             <article>
-              <div className="px-4 pb-4 pt-3">
+              <div className={`px-4 pb-4 ${subjectTop}`}>
                 <h1 className="text-xl font-semibold leading-snug">
                   {detail.subject || '(no subject)'}
                   {/* Star moved to the ⋯ menu; a starred message still says so here. */}
