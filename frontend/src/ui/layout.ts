@@ -25,6 +25,13 @@ export const SETTINGS_COLUMN = 'mx-auto w-full max-w-6xl';
 /** List and reading pane side by side: wide, but not the whole of an ultrawide. */
 export const SPLIT_FRAME = 'mx-auto w-full max-w-[120rem]';
 
+/**
+ * Large screens wrap Home in an application shell: a tinted frame carrying the top bar,
+ * with the list and reading pane together in one rounded workspace inset from it.
+ * Phones and smaller tablets keep the edge-to-edge layout.
+ */
+export const SHELL_QUERY = '(min-width: 1024px)';
+
 /** A view's root: the margins around its column, a shade off the content background. */
 export const GUTTER = 'bg-gutter';
 

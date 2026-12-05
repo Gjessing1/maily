@@ -37,7 +37,7 @@ import { useMediaQuery } from '../ui/useMediaQuery';
 import { usePullToRefresh } from '../ui/usePullToRefresh';
 import { PullToRefreshIndicator } from '../ui/PullToRefreshIndicator';
 import { Spinner } from '../ui/Spinner';
-import { GUTTER, LIST_COLUMN, PAGE, pinnedRight, SPLIT_FRAME } from '../ui/layout';
+import { GUTTER, LIST_COLUMN, PAGE, pinnedRight, SHELL_QUERY, SPLIT_FRAME } from '../ui/layout';
 import { OFFLINE_READ_ONLY_MESSAGE, useOnlineStatus } from '../state/connectivity';
 import {
   ArchiveIcon,
@@ -106,6 +106,9 @@ export function Home() {
   const isWide = useMediaQuery('(min-width: 768px)');
   const splitWide = useMediaQuery(`(min-width: ${prefs.readingPaneMinWidth}px)`);
   const splitMode = prefs.readingPane !== 'none' && splitWide;
+  // Desktop: a tinted application shell carries the navigation bar, and the list (with
+  // the reading pane, when split) sits in one rounded workspace inset from it.
+  const shell = useMediaQuery(SHELL_QUERY);
   const folderId = params.get('folder') ?? undefined;
   const selectedId = params.get('msg') ?? undefined;
   const restoredPosition = useRef(
@@ -435,88 +438,91 @@ export function Home() {
     return () => obs.disconnect();
   }, [hasMore, loadMore, messages]);
 
-  // In the split the list fills its pane (the frame around both panes is the column);
-  // on its own it centres in LIST_COLUMN over the gutter.
-  const listColumn = splitMode ? 'w-full' : LIST_COLUMN;
+  // Header bars. The folder bar is navigation: on a phone or tablet it heads the list;
+  // in the desktop shell it moves up into the shell's top bar, outside the workspace.
+  // The multi-select bar acts on the list, so it always heads the list pane.
+  const navButton = shell
+    ? 'rounded-full p-2 text-fg transition-colors hover:bg-fg/5 active:bg-fg/10'
+    : 'rounded-full p-2 text-fg active:bg-surface-2';
+  const selectionBar = (
+    <div className="flex min-h-14 items-center gap-1 px-2 py-2">
+      <button
+        onClick={clearSelect}
+        className="rounded-full p-2 text-fg active:bg-surface-2"
+        aria-label="Cancel selection"
+      >
+        <CloseIcon />
+      </button>
+      <h1 className="flex-1 truncate text-lg font-semibold tabular-nums">{selectedIds.size}</h1>
+      <button
+        onClick={() => bulkMarkRead(true)}
+        className="rounded-full p-2 text-fg active:bg-surface-2"
+        aria-label="Mark as read"
+      >
+        <MailOpenIcon />
+      </button>
+      <button
+        onClick={() => bulkMarkRead(false)}
+        className="rounded-full p-2 text-fg active:bg-surface-2"
+        aria-label="Mark as unread"
+      >
+        <MailIcon />
+      </button>
+      <button
+        onClick={bulkArchive}
+        className="rounded-full p-2 text-fg active:bg-surface-2"
+        aria-label="Archive"
+      >
+        <ArchiveIcon />
+      </button>
+      <button
+        onClick={bulkDelete}
+        className="rounded-full p-2 text-fg active:bg-surface-2"
+        aria-label="Delete"
+      >
+        <TrashIcon />
+      </button>
+    </div>
+  );
+  const folderBar = (
+    <div className="flex min-h-12 items-center gap-1 px-2 pb-0.5 pt-1.5">
+      {/* On mobile, Folders/Search live in the bottom bar; keep them up top on wide screens. */}
+      {isWide && (
+        <button onClick={() => setDrawerOpen(true)} className={navButton} aria-label="Folders">
+          <MenuIcon />
+        </button>
+      )}
+      <h1 className="flex-1 truncate px-2 text-lg font-semibold capitalize">{folderName}</h1>
+      {isTrashFolder && ((messages?.length ?? 0) > 0 || purging) && (
+        <button
+          onClick={() => setConfirmPurge(true)}
+          disabled={!online || purging}
+          className={`rounded-full px-3 py-1.5 text-sm font-medium text-danger disabled:opacity-50 ${
+            shell ? 'hover:bg-fg/5 active:bg-fg/10' : 'active:bg-surface-2'
+          }`}
+          aria-label="Empty Trash"
+        >
+          {purging ? 'Emptying…' : 'Empty Trash'}
+        </button>
+      )}
+      {isWide && (
+        <Link to={searchHref} className={navButton} aria-label="Search">
+          <SearchIcon />
+        </Link>
+      )}
+    </div>
+  );
+
+  // In the split, or in the shell's workspace, the list fills its pane (the frame around
+  // it is the column); on its own it centres in LIST_COLUMN over the gutter.
+  const listColumn = splitMode || shell ? 'w-full' : LIST_COLUMN;
   const listPane = (
-    <div className={`flex h-full min-h-0 flex-col ${splitMode ? 'bg-bg' : GUTTER}`}>
-      <header className={`${listColumn} safe-top sticky top-0 z-10 bg-bg`}>
-        {selectionMode ? (
-          <div className="flex min-h-14 items-center gap-1 px-2 py-2">
-            <button
-              onClick={clearSelect}
-              className="rounded-full p-2 text-fg active:bg-surface-2"
-              aria-label="Cancel selection"
-            >
-              <CloseIcon />
-            </button>
-            <h1 className="flex-1 truncate text-lg font-semibold tabular-nums">
-              {selectedIds.size}
-            </h1>
-            <button
-              onClick={() => bulkMarkRead(true)}
-              className="rounded-full p-2 text-fg active:bg-surface-2"
-              aria-label="Mark as read"
-            >
-              <MailOpenIcon />
-            </button>
-            <button
-              onClick={() => bulkMarkRead(false)}
-              className="rounded-full p-2 text-fg active:bg-surface-2"
-              aria-label="Mark as unread"
-            >
-              <MailIcon />
-            </button>
-            <button
-              onClick={bulkArchive}
-              className="rounded-full p-2 text-fg active:bg-surface-2"
-              aria-label="Archive"
-            >
-              <ArchiveIcon />
-            </button>
-            <button
-              onClick={bulkDelete}
-              className="rounded-full p-2 text-fg active:bg-surface-2"
-              aria-label="Delete"
-            >
-              <TrashIcon />
-            </button>
-          </div>
-        ) : (
-          <div className="flex min-h-12 items-center gap-1 px-2 pb-0.5 pt-1.5">
-            {/* On mobile, Folders/Search live in the bottom bar; keep them up top on wide screens. */}
-            {isWide && (
-              <button
-                onClick={() => setDrawerOpen(true)}
-                className="rounded-full p-2 text-fg active:bg-surface-2"
-                aria-label="Folders"
-              >
-                <MenuIcon />
-              </button>
-            )}
-            <h1 className="flex-1 truncate px-2 text-lg font-semibold capitalize">{folderName}</h1>
-            {isTrashFolder && ((messages?.length ?? 0) > 0 || purging) && (
-              <button
-                onClick={() => setConfirmPurge(true)}
-                disabled={!online || purging}
-                className="rounded-full px-3 py-1.5 text-sm font-medium text-danger active:bg-surface-2 disabled:opacity-50"
-                aria-label="Empty Trash"
-              >
-                {purging ? 'Emptying…' : 'Empty Trash'}
-              </button>
-            )}
-            {isWide && (
-              <Link
-                to={searchHref}
-                className="rounded-full p-2 text-fg active:bg-surface-2"
-                aria-label="Search"
-              >
-                <SearchIcon />
-              </Link>
-            )}
-          </div>
-        )}
-      </header>
+    <div className={`flex h-full min-h-0 flex-col ${splitMode || shell ? 'bg-bg' : GUTTER}`}>
+      {(!shell || selectionMode) && (
+        <header className={`${listColumn} safe-top sticky top-0 z-10 bg-bg`}>
+          {selectionMode ? selectionBar : folderBar}
+        </header>
+      )}
 
       <main
         ref={listRef}
@@ -598,42 +604,75 @@ export function Home() {
     </div>
   );
 
-  return (
-    <div className={`flex h-full flex-col ${splitMode ? GUTTER : ''}`}>
-      <div className="min-h-0 flex-1">
-        {splitMode ? (
-          <div
-            className={`${SPLIT_FRAME} flex h-full bg-bg ${
-              prefs.readingPane === 'right' ? 'flex-row' : 'flex-col'
-            } min-[120rem]:border-x min-[120rem]:border-border`}
+  // List and reading pane, side by side (or stacked) and attached: one divider between
+  // them, no gap. Outside the shell the pair is its own centred frame over the gutter;
+  // inside it, the shell's rounded workspace is the frame.
+  const panes = splitMode ? (
+    <div
+      className={`flex h-full ${prefs.readingPane === 'right' ? 'flex-row' : 'flex-col'} ${
+        shell ? '' : `${SPLIT_FRAME} bg-bg min-[120rem]:border-x min-[120rem]:border-border`
+      }`}
+    >
+      <div
+        className={
+          prefs.readingPane === 'right'
+            ? 'w-[22rem] shrink-0 border-r border-border lg:w-[26rem]'
+            : 'h-1/2 shrink-0 border-b border-border'
+        }
+      >
+        {listPane}
+      </div>
+      <div className="min-h-0 min-w-0 flex-1">
+        {selectedId ? (
+          <Suspense
+            fallback={
+              <div className="flex h-full items-center justify-center">
+                <Spinner />
+              </div>
+            }
           >
-            <div
-              className={
-                prefs.readingPane === 'right'
-                  ? 'w-[22rem] shrink-0 border-r border-border lg:w-[26rem]'
-                  : 'h-1/2 shrink-0 border-b border-border'
-              }
-            >
-              {listPane}
-            </div>
-            <div className="min-h-0 min-w-0 flex-1">
-              {selectedId ? (
-                <Suspense
-                  fallback={
-                    <div className="flex h-full items-center justify-center">
-                      <Spinner />
-                    </div>
-                  }
-                >
-                  <ReaderView id={selectedId} onClose={closeReader} embedded />
-                </Suspense>
-              ) : (
-                <ReaderPlaceholder />
-              )}
-            </div>
+            <ReaderView id={selectedId} onClose={closeReader} embedded />
+          </Suspense>
+        ) : (
+          <ReaderPlaceholder />
+        )}
+      </div>
+    </div>
+  ) : (
+    listPane
+  );
+
+  // The shell's top bar and its workspace share one column, so the bar's controls line
+  // up with the workspace edges even when an ultrawide centres them.
+  const shellColumn = splitMode ? SPLIT_FRAME : LIST_COLUMN;
+
+  return (
+    <div className={`flex h-full flex-col ${shell ? 'bg-shell' : splitMode ? GUTTER : ''}`}>
+      {shell && (
+        <header className="safe-top shrink-0 px-2.5">
+          <div className={shellColumn}>{folderBar}</div>
+        </header>
+      )}
+      <div className={`min-h-0 flex-1 ${shell ? 'px-2.5 pb-2.5' : ''}`}>
+        {shell ? (
+          // The workspace: one rounded surface holding both panes, separated from the
+          // shell by tone alone (no border, no shadow). It clips its panes to the
+          // corners; each pane scrolls inside it.
+          <div className={`${shellColumn} relative h-full overflow-hidden rounded-[18px] bg-bg`}>
+            {panes}
+            {!selectionMode && (
+              <Link
+                to="/compose"
+                state={{ fresh: true }}
+                className="absolute bottom-5 right-5 z-10 flex size-14 items-center justify-center rounded-full bg-accent text-on-accent shadow-md shadow-black/20 transition active:scale-95"
+                aria-label="Compose"
+              >
+                <PencilIcon />
+              </Link>
+            )}
           </div>
         ) : (
-          listPane
+          panes
         )}
       </div>
 
@@ -676,9 +715,10 @@ export function Home() {
         </nav>
       )}
 
-      {/* Wide screens keep the floating compose button; on mobile compose moves into
-          the bottom bar with the rest of the navigation. */}
-      {isWide && !selectionMode && (
+      {/* Tablets keep the floating compose button over the window; on mobile compose
+          moves into the bottom bar, and in the desktop shell it is anchored inside the
+          workspace instead. */}
+      {isWide && !shell && !selectionMode && (
         <Link
           to="/compose"
           state={{ fresh: true }}
