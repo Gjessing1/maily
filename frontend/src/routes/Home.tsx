@@ -50,6 +50,8 @@ import {
   TrashIcon,
 } from '../ui/icons';
 import { ReaderPlaceholder } from '../components/ReaderPlaceholder';
+import { PaneDivider } from '../components/PaneDivider';
+import { listPaneWidth, useListPaneWidth } from '../ui/useListPaneWidth';
 
 const ReaderView = lazy(() => import('./Reader').then((m) => ({ default: m.ReaderView })));
 
@@ -81,7 +83,7 @@ function SectionLabel({
 }) {
   return (
     <div
-      className={`flex items-baseline gap-1.5 px-4 pb-0.5 text-sm font-semibold text-muted ${divider ? 'pt-2.5' : 'pt-1'}`}
+      className={`flex items-baseline gap-1.5 px-4 pb-0.5 text-sm font-semibold text-muted lg:pb-1 ${divider ? 'pt-2.5 lg:pt-3.5' : 'pt-1 lg:pt-2.5'}`}
     >
       {children}
       {count != null && (
@@ -109,6 +111,10 @@ export function Home() {
   // Desktop: a tinted application shell carries the navigation bar, and the list (with
   // the reading pane, when split) sits in one rounded workspace inset from it.
   const shell = useMediaQuery(SHELL_QUERY);
+  // List beside the reader: its width is a user-draggable share of the split frame.
+  const splitRight = splitMode && prefs.readingPane === 'right';
+  const listWidth = useListPaneWidth();
+  const splitFrameRef = useRef<HTMLDivElement>(null);
   const folderId = params.get('folder') ?? undefined;
   const selectedId = params.get('msg') ?? undefined;
   const restoredPosition = useRef(
@@ -438,12 +444,23 @@ export function Home() {
     return () => obs.disconnect();
   }, [hasMore, loadMore, messages]);
 
-  // Header bars. The folder bar is navigation: on a phone or tablet it heads the list;
-  // in the desktop shell it moves up into the shell's top bar, outside the workspace.
-  // The multi-select bar acts on the list, so it always heads the list pane.
-  const navButton = shell
-    ? 'rounded-full p-2 text-fg transition-colors hover:bg-fg/5 active:bg-fg/10'
-    : 'rounded-full p-2 text-fg active:bg-surface-2';
+  // Header bars. The folder bar heads the list on a phone or tablet; in the desktop
+  // shell, the shell bar above the workspace takes its place. The multi-select bar acts
+  // on the list, so it always heads the list pane.
+  const navButton = 'rounded-full p-2 text-fg active:bg-surface-2';
+  const shellButton = 'rounded-full p-2 text-fg transition-colors hover:bg-fg/5 active:bg-fg/10';
+  const emptyTrashButton = isTrashFolder && ((messages?.length ?? 0) > 0 || purging) && (
+    <button
+      onClick={() => setConfirmPurge(true)}
+      disabled={!online || purging}
+      className={`rounded-full px-3 py-1.5 text-sm font-medium text-danger disabled:opacity-50 ${
+        shell ? 'hover:bg-fg/5 active:bg-fg/10' : 'active:bg-surface-2'
+      }`}
+      aria-label="Empty Trash"
+    >
+      {purging ? 'Emptying…' : 'Empty Trash'}
+    </button>
+  );
   const selectionBar = (
     <div className="flex min-h-14 items-center gap-1 px-2 py-2">
       <button
@@ -493,23 +510,45 @@ export function Home() {
         </button>
       )}
       <h1 className="flex-1 truncate px-2 text-lg font-semibold capitalize">{folderName}</h1>
-      {isTrashFolder && ((messages?.length ?? 0) > 0 || purging) && (
-        <button
-          onClick={() => setConfirmPurge(true)}
-          disabled={!online || purging}
-          className={`rounded-full px-3 py-1.5 text-sm font-medium text-danger disabled:opacity-50 ${
-            shell ? 'hover:bg-fg/5 active:bg-fg/10' : 'active:bg-surface-2'
-          }`}
-          aria-label="Empty Trash"
-        >
-          {purging ? 'Emptying…' : 'Empty Trash'}
-        </button>
-      )}
+      {emptyTrashButton}
       {isWide && (
         <Link to={searchHref} className={navButton} aria-label="Search">
           <SearchIcon />
         </Link>
       )}
+    </div>
+  );
+
+  // Desktop shell bar. Everything here belongs to the list, so it spans the list's
+  // column only: the menu and title line up with the rows' avatars and names, Search
+  // and a labelled Compose end at the rows' right edge. Over a side reading pane it
+  // tracks the list's (draggable) width and leaves the reader's side of the bar empty.
+  const shellBar = (
+    <div className="flex min-h-[52px] items-center">
+      <div
+        className={`flex min-w-0 items-center gap-1 pl-2 pr-4 ${splitRight ? 'shrink-0' : 'flex-1'}`}
+        style={splitRight ? { width: listPaneWidth(listWidth.ratio) } : undefined}
+      >
+        <button onClick={() => setDrawerOpen(true)} className={shellButton} aria-label="Folders">
+          <MenuIcon />
+        </button>
+        <h1 className="min-w-0 flex-1 truncate px-3 text-lg font-semibold capitalize">
+          {folderName}
+        </h1>
+        {emptyTrashButton}
+        <Link to={searchHref} className={shellButton} aria-label="Search">
+          <SearchIcon />
+        </Link>
+        <Link
+          to="/compose"
+          state={{ fresh: true }}
+          className="ml-1 flex h-9 shrink-0 items-center gap-2 rounded-full bg-accent pl-3 pr-4 text-sm font-medium text-on-accent transition hover:brightness-105 active:scale-[0.97]"
+          aria-label="Compose"
+        >
+          <PencilIcon className="size-[18px] shrink-0" />
+          Compose
+        </Link>
+      </div>
     </div>
   );
 
@@ -609,18 +648,28 @@ export function Home() {
   // inside it, the shell's rounded workspace is the frame.
   const panes = splitMode ? (
     <div
+      ref={splitFrameRef}
       className={`flex h-full ${prefs.readingPane === 'right' ? 'flex-row' : 'flex-col'} ${
         shell ? '' : `${SPLIT_FRAME} bg-bg min-[120rem]:border-x min-[120rem]:border-border`
       }`}
     >
       <div
         className={
-          prefs.readingPane === 'right'
-            ? 'w-[22rem] shrink-0 border-r border-border lg:w-[26rem]'
+          splitRight
+            ? 'relative shrink-0 border-r border-border'
             : 'h-1/2 shrink-0 border-b border-border'
         }
+        style={splitRight ? { width: listPaneWidth(listWidth.ratio) } : undefined}
       >
         {listPane}
+        {splitRight && (
+          <PaneDivider
+            frameRef={splitFrameRef}
+            ratio={listWidth.ratio}
+            onChange={listWidth.setRatio}
+            onCommit={listWidth.save}
+          />
+        )}
       </div>
       <div className="min-h-0 min-w-0 flex-1">
         {selectedId ? (
@@ -650,26 +699,16 @@ export function Home() {
     <div className={`flex h-full flex-col ${shell ? 'bg-shell' : splitMode ? GUTTER : ''}`}>
       {shell && (
         <header className="safe-top shrink-0 px-2.5">
-          <div className={shellColumn}>{folderBar}</div>
+          <div className={shellColumn}>{shellBar}</div>
         </header>
       )}
       <div className={`min-h-0 flex-1 ${shell ? 'px-2.5 pb-2.5' : ''}`}>
         {shell ? (
           // The workspace: one rounded surface holding both panes, separated from the
           // shell by tone alone (no border, no shadow). It clips its panes to the
-          // corners; each pane scrolls inside it.
+          // corners; each pane scrolls inside it. Compose lives in the shell bar.
           <div className={`${shellColumn} relative h-full overflow-hidden rounded-[18px] bg-bg`}>
             {panes}
-            {!selectionMode && (
-              <Link
-                to="/compose"
-                state={{ fresh: true }}
-                className="absolute bottom-5 right-5 z-10 flex size-14 items-center justify-center rounded-full bg-accent text-on-accent shadow-md shadow-black/20 transition active:scale-95"
-                aria-label="Compose"
-              >
-                <PencilIcon />
-              </Link>
-            )}
           </div>
         ) : (
           panes
@@ -716,8 +755,8 @@ export function Home() {
       )}
 
       {/* Tablets keep the floating compose button over the window; on mobile compose
-          moves into the bottom bar, and in the desktop shell it is anchored inside the
-          workspace instead. */}
+          moves into the bottom bar, and in the desktop shell it is a labelled button in
+          the shell bar, above the list. */}
       {isWide && !shell && !selectionMode && (
         <Link
           to="/compose"
