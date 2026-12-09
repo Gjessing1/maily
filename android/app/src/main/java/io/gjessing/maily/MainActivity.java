@@ -6,6 +6,7 @@ import android.content.res.Configuration;
 import android.os.Bundle;
 import android.text.InputType;
 import android.util.Log;
+import android.webkit.CookieManager;
 import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -36,6 +37,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(MailyNativePlugin.class);
         super.onCreate(savedInstanceState);
         enableWebAuthentication();
+        allowFramedLogins();
         if (bridge != null && serverUrl != null) {
             bridge.setWebViewClient(new MailyWebViewClient(bridge, this));
         } else if (bridge != null) {
@@ -106,6 +108,16 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         MailyTheme.tell(bridge, getResources().getConfiguration().uiMode);
+    }
+
+    /**
+     * "Ask Claude" frames Termate from Maily's origin, and Termate's login cookie counts as
+     * third-party there. WebView blocks those by default, which would leave the frame stuck
+     * on Termate's login form. The web app checks the APK's versionCode before offering it.
+     */
+    private void allowFramedLogins() {
+        if (bridge == null) return;
+        CookieManager.getInstance().setAcceptThirdPartyCookies(bridge.getWebView(), true);
     }
 
     /**

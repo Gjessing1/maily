@@ -5,6 +5,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import { api } from '../api/client';
+import { getNativeAppInfo } from '../nativeAndroid';
 import type { AssistantContext } from '../ui/assistantContext';
 
 interface AssistantState {
@@ -33,11 +34,20 @@ export function useAssistant(): AssistantState {
   return useSyncExternalStore(subscribe, () => state);
 }
 
+/**
+ * The first APK whose WebView accepts the framed Termate login's third-party cookie
+ * (MainActivity.allowFramedLogins). An older shell would leave the panel stuck on Termate's
+ * login form, and the web app is served from the server, so it can be newer than the APK.
+ */
+const FRAMED_LOGIN_VERSION_CODE = 16;
+
 /** Read the server's Termate origin once signed in. Without it the panel stays hidden. */
 export async function loadAssistantConfig(): Promise<void> {
   try {
     const config = await api.config();
-    update({ termateUrl: config.termateUrl ?? null });
+    const app = await getNativeAppInfo();
+    const shellAllows = app === null || app.versionCode >= FRAMED_LOGIN_VERSION_CODE;
+    update({ termateUrl: shellAllows ? (config.termateUrl ?? null) : null });
   } catch {
     // Offline or unreachable: the panel needs the network anyway, and the next sign-in retries.
   }
