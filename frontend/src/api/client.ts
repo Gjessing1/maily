@@ -33,6 +33,8 @@ import type {
   EnrichmentStatusDto,
   EventDraftDto,
   FolderDto,
+  CreatedIntegrationTokenDto,
+  IntegrationTokenDto,
   MailRule,
   MailRuleInput,
   MessageDetailDto,
@@ -740,6 +742,19 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(req),
       }),
+  },
+
+  /** Bearer tokens another app's agent (Termate) uses to read and send mail. */
+  integrations: {
+    list: () =>
+      request<{ tokens: IntegrationTokenDto[] }>('/api/integrations/tokens').then((r) => r.tokens),
+    create: (label: string) =>
+      request<{ token: CreatedIntegrationTokenDto }>('/api/integrations/tokens', {
+        method: 'POST',
+        body: JSON.stringify({ label }),
+      }).then((r) => r.token),
+    revoke: (id: string) =>
+      request<{ ok: true }>(`/api/integrations/tokens/${id}`, { method: 'DELETE' }),
   },
 
   /** Per-sender / per-domain mail rules acting on new INBOX mail. */

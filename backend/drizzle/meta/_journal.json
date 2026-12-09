@@ -267,6 +267,13 @@
       "when": 1789940000000,
       "tag": "0037_draft_bcc",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1790026400000,
+      "tag": "0038_integration_tokens",
+      "breakpoints": true
     }
   ]
 }

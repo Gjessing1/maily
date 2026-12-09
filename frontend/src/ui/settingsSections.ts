@@ -49,7 +49,11 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     hint: 'Address books and where events are saved',
   },
   { id: 'notifications', label: 'Notifications', hint: 'Background alerts when new mail arrives' },
-  { id: 'privacy', label: 'Privacy & security', hint: 'Remote images and locking the app' },
+  {
+    id: 'privacy',
+    label: 'Privacy & security',
+    hint: 'Remote images, app lock and assistant access',
+  },
   { id: 'sync', label: 'Sync & enrichment', hint: 'Account status and the enrichment queue' },
   {
     id: 'storage',

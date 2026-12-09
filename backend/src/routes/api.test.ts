@@ -564,3 +564,17 @@ test('GET contact intelligence aggregates direct mail, threads, timeline and att
   assert.equal(body.recentAttachments.length, 1);
   assert.equal(body.recentAttachments[0].attachment.filename, 'contract.pdf');
 });
+
+test('with in-app auth on, a login JWT and an integration token both work', async () => {
+  const created = await send('POST', '/api/integrations/tokens', { label: 'Agent' });
+  assert.equal(created.statusCode, 201);
+  const mailToken = created.json().token.token as string;
+  const headers = { authorization: `Bearer ${mailToken}` };
+  assert.equal(
+    (await app.inject({ method: 'GET', url: '/api/accounts', headers })).statusCode,
+    200,
+  );
+  assert.equal((await app.inject({ method: 'GET', url: '/api/rules', headers })).statusCode, 403);
+  assert.equal((await get('/api/rules')).statusCode, 200);
+  assert.equal((await app.inject({ method: 'GET', url: '/api/rules' })).statusCode, 401);
+});

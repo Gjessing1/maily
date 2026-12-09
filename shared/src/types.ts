@@ -945,3 +945,21 @@ export interface DetachStatusDto {
   finishedAt: string | null;
   error: string | null;
 }
+
+/**
+ * A bearer token another app's agent uses to read and send mail (Settings → Privacy &
+ * security → Assistant access). The token itself appears only in the create response.
+ */
+export interface IntegrationTokenDto {
+  id: string;
+  label: string;
+  /** What the token opens. Only 'mail' today: read, search and send. */
+  scope: 'mail';
+  createdAt: number;
+  lastUsedAt: number | null;
+}
+
+export interface CreatedIntegrationTokenDto extends IntegrationTokenDto {
+  /** The plaintext token, returned this once and never stored. */
+  token: string;
+}

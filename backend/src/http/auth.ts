@@ -31,6 +31,8 @@ export function issueToken(app: FastifyInstance): string {
 export async function authenticate(req: FastifyRequest, reply: FastifyReply): Promise<void> {
   // External-auth mode: a trusted gateway already gates access (see env.disableAuth).
   if (env.disableAuth) return;
+  // Already authenticated, and limited to its routes, by an integration token.
+  if (req.integrationToken) return;
   try {
     await req.jwtVerify();
   } catch {

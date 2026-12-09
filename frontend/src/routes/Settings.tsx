@@ -14,6 +14,7 @@ import type {
   CalendarSettingsDto,
   DetachStatusDto,
   EnrichmentStatusDto,
+  IntegrationTokenDto,
   MailRule,
   ServerConfigDto,
 } from '@maily/shared';
@@ -50,6 +51,7 @@ import {
   BellIcon,
   ChevronRightIcon,
   CloseIcon,
+  CopyIcon,
   DatabaseIcon,
   FilterIcon,
   FolderIcon,
@@ -64,6 +66,7 @@ import {
   RefreshIcon,
   ShieldIcon,
   TagIcon,
+  TrashIcon,
   UsersIcon,
 } from '../ui/icons';
 import { formatDateAs, humanBytes } from '../ui/format';
@@ -925,6 +928,140 @@ function TrustedImageDomains() {
   );
 }
 
+/**
+ * Tokens another app's agent uses to read and send mail on your behalf (a Termate
+ * session). Server-side and login-only: a token can never list, mint or revoke tokens.
+ * The secret is shown once, right after it's created.
+ */
+function AssistantAccess() {
+  const prefs = usePrefs();
+  const [tokens, setTokens] = useState<IntegrationTokenDto[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [fresh, setFresh] = useState<{ label: string; token: string } | null>(null);
+  const [revoking, setRevoking] = useState<IntegrationTokenDto | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = () =>
+    api.integrations
+      .list()
+      .then((list) => {
+        setTokens(list);
+        setFailed(false);
+      })
+      .catch(() => setFailed(true));
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  const create = async () => {
+    setBusy(true);
+    try {
+      const created = await api.integrations.create('Termate');
+      setFresh({ label: created.label, token: created.token });
+      await load();
+    } catch {
+      showNotice('Couldn’t create a token');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copy = (token: string) => {
+    void navigator.clipboard
+      ?.writeText(token)
+      .then(() => showNotice('Token copied'))
+      .catch(() => showNotice('Couldn’t copy. Select the token instead.'));
+  };
+
+  const revoke = async (t: IntegrationTokenDto) => {
+    setRevoking(null);
+    try {
+      await api.integrations.revoke(t.id);
+      setTokens((list) => list?.filter((x) => x.id !== t.id) ?? list);
+    } catch {
+      showNotice('Couldn’t revoke the token');
+    }
+  };
+
+  return (
+    <>
+      <SettingsGroup
+        title="Assistant access"
+        note="A token lets an assistant session in Termate search, read and send your mail. Sends wait in the outbox for the undo window like your own. It can’t delete mail, change settings or manage tokens. Revoke it here to cut access at once."
+      >
+        {tokens === null ? (
+          <p className="px-4 py-2.5 text-sm text-muted">
+            {failed ? 'Couldn’t load tokens.' : 'Loading…'}
+          </p>
+        ) : tokens.length === 0 ? (
+          <p className="px-4 py-2.5 text-sm text-muted">No tokens.</p>
+        ) : (
+          <ul>
+            {tokens.map((t) => (
+              <li key={t.id} className="flex items-center gap-3 pr-2">
+                <div className="min-w-0 flex-1 py-2.5 pl-4">
+                  <RowText
+                    label={<span className="block truncate">{t.label}</span>}
+                    hint={`Created ${formatDateAs(new Date(t.createdAt), prefs.dateFormat)} · ${
+                      t.lastUsedAt ? `used ${timeAgo(t.lastUsedAt)}` : 'never used'
+                    }`}
+                  />
+                </div>
+                <button
+                  onClick={() => setRevoking(t)}
+                  className="rounded-full p-2.5 text-muted active:bg-surface-2"
+                  aria-label={`Revoke ${t.label}`}
+                >
+                  <TrashIcon className={ICON} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {fresh && (
+          <div className="mx-4 my-2 rounded-xl bg-surface-2 p-3">
+            <p className="text-sm text-fg">
+              Copy this token into Termate’s <code>MAILY_TOKEN</code> now. It won’t be shown again.
+            </p>
+            <code className="mt-2 block select-all break-all rounded-lg bg-bg px-2 py-1.5 text-[13px]">
+              {fresh.token}
+            </code>
+            <div className="mt-2 flex gap-2">
+              <button
+                className={`${TONAL_BUTTON} flex items-center gap-1.5`}
+                onClick={() => copy(fresh.token)}
+              >
+                <CopyIcon className="size-4" /> Copy
+              </button>
+              <button className={TONAL_BUTTON} onClick={() => setFresh(null)}>
+                Done
+              </button>
+            </div>
+          </div>
+        )}
+        <ActionRow
+          label="Create token"
+          tone="accent"
+          disabled={busy}
+          icon={<PlusIcon className={ICON} />}
+          onClick={() => void create()}
+        />
+      </SettingsGroup>
+
+      <ConfirmDialog
+        open={revoking !== null}
+        title="Revoke token?"
+        message={`“${revoking?.label ?? ''}” stops working at once. Sessions using it can no longer read or send mail.`}
+        confirmLabel="Revoke"
+        danger
+        onConfirm={() => revoking && void revoke(revoking)}
+        onCancel={() => setRevoking(null)}
+      />
+    </>
+  );
+}
+
 /** Remote images and locking the app. */
 function PrivacySection() {
   const { logout } = useAuth();
@@ -950,6 +1087,8 @@ function PrivacySection() {
           onClick={logout}
         />
       </SettingsGroup>
+
+      <AssistantAccess />
     </>
   );
 }

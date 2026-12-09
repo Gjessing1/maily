@@ -231,6 +231,21 @@ export const pushDevices = sqliteTable('push_devices', {
 });
 
 /**
+ * Bearer tokens that let another app's agent (a Termate session) use Maily without the
+ * login: see http/integrations.ts for what each scope opens. Only the SHA-256 is stored;
+ * the plaintext is returned once, when the token is created.
+ */
+export const integrationTokens = sqliteTable('integration_tokens', {
+  id: uuid(),
+  label: text('label').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  /** Only 'mail' today: read and send mail (http/integrations.ts). */
+  scope: text('scope').notNull(),
+  createdAt: now(),
+  lastUsedAt: integer('last_used_at', { mode: 'number' }),
+});
+
+/**
  * Contacts cached from the Radicale CardDAV addressbook. One row
  * per (card, email) so an address autocompletes directly; `vcardUid` ties the rows
  * of a multi-email card together. The whole table is a rebuildable cache of the

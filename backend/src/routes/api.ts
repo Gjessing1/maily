@@ -8,6 +8,7 @@
  */
 import type { FastifyInstance } from 'fastify';
 import { authenticate } from '../http/auth.js';
+import { integrationGate } from '../http/integrations.js';
 import { settingsRoutes } from './api/settings.js';
 import { accountRoutes } from './api/accounts.js';
 import { messageRoutes } from './api/messages.js';
@@ -23,10 +24,14 @@ import { pipelineRoutes } from './api/pipeline.js';
 import { detachRoutes } from './api/detach.js';
 import { exportRoutes } from './api/export.js';
 import { ruleRoutes } from './api/rules.js';
+import { integrationRoutes } from './api/integrations.js';
 
 export async function apiRoutes(app: FastifyInstance): Promise<void> {
   // Gate the whole encapsulated plugin behind JWT auth. Registered before the child
   // plugins so they all inherit it (Fastify hooks cascade to descendant contexts).
+  // An integration token (another app's agent) is checked first, on its own terms, because
+  // the gateway lets requests with an Authorization header past SSO on those routes.
+  app.addHook('onRequest', integrationGate);
   app.addHook('onRequest', authenticate);
 
   await app.register(settingsRoutes);
@@ -44,4 +49,5 @@ export async function apiRoutes(app: FastifyInstance): Promise<void> {
   await app.register(detachRoutes);
   await app.register(exportRoutes);
   await app.register(ruleRoutes);
+  await app.register(integrationRoutes);
 }

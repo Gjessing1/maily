@@ -23,6 +23,7 @@ import { scopeForFolder, scopeForRole, visible } from './visibility.js';
 import {
   accounts,
   attachments,
+  integrationTokens,
   pushDevices,
   folders,
   messageFolders,
@@ -559,4 +560,35 @@ export function advancePushDeviceCursor(id: string, at: number): void {
 
 export function deletePushDevice(tokenHash: string): void {
   db.delete(pushDevices).where(eq(pushDevices.tokenHash, tokenHash)).run();
+}
+
+export type IntegrationTokenRow = typeof integrationTokens.$inferSelect;
+
+export function insertIntegrationToken(
+  label: string,
+  tokenHash: string,
+  scope: string,
+): IntegrationTokenRow {
+  return db.insert(integrationTokens).values({ label, tokenHash, scope }).returning().get();
+}
+
+export function listIntegrationTokens(): IntegrationTokenRow[] {
+  return db.select().from(integrationTokens).orderBy(integrationTokens.createdAt).all();
+}
+
+export function integrationTokenByHash(tokenHash: string): IntegrationTokenRow | undefined {
+  return db
+    .select()
+    .from(integrationTokens)
+    .where(eq(integrationTokens.tokenHash, tokenHash))
+    .get();
+}
+
+export function touchIntegrationToken(id: string, at: number): void {
+  db.update(integrationTokens).set({ lastUsedAt: at }).where(eq(integrationTokens.id, id)).run();
+}
+
+/** Whether a token was removed. */
+export function deleteIntegrationToken(id: string): boolean {
+  return db.delete(integrationTokens).where(eq(integrationTokens.id, id)).run().changes > 0;
 }
