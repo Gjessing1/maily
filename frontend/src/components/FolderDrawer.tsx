@@ -9,9 +9,11 @@ import { starredFolder, isStarredView } from '../state/starred';
 import { ALL_ACCOUNTS, unifiedFolderFor } from '../state/unified';
 import { useBackHandler } from '../state/backButton';
 import { usePrefs } from '../state/prefs';
+import { openAssistant, useAssistant } from '../state/assistant';
 import { avatarHue, tonalHue } from '../ui/format';
 import {
   ArchiveIcon,
+  AssistantIcon,
   ChevronDownIcon,
   ClockIcon,
   DraftIcon,
@@ -19,7 +21,7 @@ import {
   InboxIcon,
   SendIcon,
   SettingsIcon,
-  SparklesIcon,
+  BroomIcon,
   SpamIcon,
   StarIcon,
   TrashIcon,
@@ -227,6 +229,28 @@ function UtilityLink({
   );
 }
 
+/**
+ * Opens the Assistant with no email attached, for work that isn't about one message. Not a
+ * route: the panel overlays whatever is underneath and keeps its session when closed.
+ */
+function AssistantButton({ onClose }: { onClose: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        onClose();
+        openAssistant(null);
+      }}
+      className={TARGET_TOP}
+    >
+      <span className={`${PILL} ${PILL_IDLE}`}>
+        <AssistantIcon className="size-5 shrink-0 opacity-80" />
+        <span className="truncate">Assistant</span>
+      </span>
+    </button>
+  );
+}
+
 function AccountFolders({
   account,
   drawerOpen,
@@ -403,6 +427,7 @@ export function FolderDrawer({
   useBackHandler(open, onClose);
 
   const { collapseAccountsByDefault } = usePrefs();
+  const { termateUrl } = useAssistant();
   // Per-section collapse overrides. Accounts default to the persisted
   // `collapseAccountsByDefault` pref; the merged "All inboxes" group defaults
   // collapsed (only its inbox is used day-to-day). This map records only the sections
@@ -565,8 +590,9 @@ export function FolderDrawer({
             so the last row always ends above the navigation bar. */}
         <div className="flex max-h-[50%] shrink-0 flex-col border-t border-border pb-[calc(0.5rem+var(--app-safe-area-bottom))]">
           <div className="min-h-0 overflow-y-auto overscroll-contain pt-1.5 no-scrollbar">
+            {termateUrl && <AssistantButton onClose={onClose} />}
             <UtilityLink to="/contacts" icon={UsersIcon} label="Contacts" onClose={onClose} />
-            <UtilityLink to="/cleanup" icon={SparklesIcon} label="Cleanup" onClose={onClose} />
+            <UtilityLink to="/cleanup" icon={BroomIcon} label="Cleanup" onClose={onClose} />
             <UtilityLink to="/outbox" icon={ClockIcon} label="Outbox" onClose={onClose} />
             <UtilityLink to="/settings" icon={SettingsIcon} label="Settings" onClose={onClose} />
           </div>

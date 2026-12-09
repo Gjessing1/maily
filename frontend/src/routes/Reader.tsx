@@ -46,7 +46,7 @@ import {
   ReplyAllIcon,
   ReplyIcon,
   SpamIcon,
-  SparklesIcon,
+  AssistantIcon,
   StarIcon,
   TrashIcon,
 } from '../ui/icons';
@@ -338,8 +338,8 @@ export function ReaderView({
     ...(termateUrl && detail && !popout
       ? [
           {
-            label: 'Ask Claude',
-            icon: <SparklesIcon className="size-4" />,
+            label: 'Open in Assistant',
+            icon: <AssistantIcon className="size-4" />,
             onClick: () => openAssistant(emailContext(detail, accounts ?? [])),
           },
         ]

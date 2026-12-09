@@ -53,7 +53,8 @@ export async function loadAssistantConfig(): Promise<void> {
   }
 }
 
-export function openAssistant(context: AssistantContext): void {
+/** Open the panel, with an email to offer as context or with nothing (the drawer's entry). */
+export function openAssistant(context: AssistantContext | null): void {
   if (!state.termateUrl) return;
   const active = document.activeElement;
   opener = active instanceof HTMLElement && active !== document.body ? active : null;

@@ -58,7 +58,7 @@ import {
   PlusIcon,
   SearchIcon,
   ShieldIcon,
-  SparklesIcon,
+  BroomIcon,
   TrashIcon,
 } from '../ui/icons';
 
@@ -1374,7 +1374,7 @@ export function Cleanup() {
               {/* Headline storage figures. */}
               <section className="flex items-center gap-4 rounded-xl border border-border bg-surface p-4">
                 <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-surface-2 text-accent">
-                  <SparklesIcon className="size-6" />
+                  <BroomIcon className="size-6" />
                 </span>
                 {summary === null ? (
                   <Spinner />

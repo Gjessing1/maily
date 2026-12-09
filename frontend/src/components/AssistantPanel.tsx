@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from 'react';
 import { closeAssistant, useAssistant } from '../state/assistant';
 import { useBackHandler } from '../state/backButton';
 import type { AssistantContext } from '../ui/assistantContext';
-import { CloseIcon, ListIcon, PlusIcon, SparklesIcon } from '../ui/icons';
+import { AssistantIcon, CloseIcon, ListIcon, PlusIcon } from '../ui/icons';
 
 const PROTOCOL = 2;
 const SESSION_KEY = 'maily.termateSession';
@@ -236,7 +236,7 @@ function AssistantFrame({
       <div className="flex h-14 shrink-0 items-center gap-1 border-b border-border pl-4 pr-2">
         <div className="grid min-w-0 flex-1">
           <span className="flex items-center gap-2 font-semibold">
-            <SparklesIcon className="size-4 text-accent" />
+            <AssistantIcon className="size-4 text-accent" />
             Assistant
           </span>
           <span

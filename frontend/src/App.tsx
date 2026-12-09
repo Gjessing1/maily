@@ -168,7 +168,7 @@ export function App() {
     };
   }, [authed]);
 
-  // Whether the reader offers "Ask Claude": the server names Termate's origin, or nothing.
+  // Whether the Assistant is offered (reader and drawer): the server names Termate's origin, or nothing.
   // Popouts don't host the panel; the main window does.
   useEffect(() => {
     if (!authed || isPopout()) return;

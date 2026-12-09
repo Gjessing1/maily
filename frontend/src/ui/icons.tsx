@@ -185,10 +185,21 @@ export const SettingsIcon = (p: IconProps) => (
   </Base>
 );
 
-export const SparklesIcon = (p: IconProps) => (
+/** Cleanup: a broom, kept apart from the Assistant's sparkle. */
+export const BroomIcon = (p: IconProps) => (
   <Base {...p}>
-    <path d="M12 3l1.8 4.7L18.5 9.5 13.8 11.3 12 16l-1.8-4.7L5.5 9.5l4.7-1.8L12 3Z" />
-    <path d="M19 14l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7.7-1.8Z" />
+    <path d="M12 3v7" />
+    <path d="M8 10h8a1 1 0 0 1 1 1v2H7v-2a1 1 0 0 1 1-1Z" />
+    <path d="M7 13l-2 8h14l-2-8" />
+    <path d="M10 16.5l-.5 4.5M14 16.5l.5 4.5" />
+  </Base>
+);
+
+/** The Assistant (Termate, any engine): the same curved sparkle Nodecal uses, unlike Cleanup's. */
+export const AssistantIcon = (p: IconProps) => (
+  <Base {...p}>
+    <path d="M11 3c.6 4.6 2.8 6.8 7.4 7.4-4.6.6-6.8 2.8-7.4 7.4-.6-4.6-2.8-6.8-7.4-7.4C8.2 9.8 10.4 7.6 11 3Z" />
+    <path d="M18.5 14.5c.3 2.2 1.3 3.2 3.5 3.5-2.2.3-3.2 1.3-3.5 3.5-.3-2.2-1.3-3.2-3.5-3.5 2.2-.3 3.2-1.3 3.5-3.5Z" />
   </Base>
 );
 
