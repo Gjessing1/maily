@@ -10,3 +10,10 @@ test('app-shell CSP permits consented remote message media but permanently block
   assert.doesNotMatch(csp, /font-src[^;]*https?:/);
   assert.match(csp, /script-src 'self' 'sha256-/);
 });
+
+test('app-shell CSP frames only its own origin unless a Termate origin is given', () => {
+  assert.match(buildAppShellCsp(''), /frame-src 'self';/);
+  const csp = buildAppShellCsp('', ['https://termate.example.com']);
+  assert.match(csp, /frame-src 'self' https:\/\/termate\.example\.com;/);
+  assert.match(csp, /frame-ancestors 'none'/);
+});

@@ -523,6 +523,8 @@ export interface ServerConfigDto {
    * whether the service worker is serving the current build or a stale one.
    */
   buildId: string;
+  /** Backend `TERMATE_URL` origin: the reader's "Ask Claude" panel frames it. Null hides it. */
+  termateUrl: string | null;
 }
 
 /**

@@ -46,9 +46,13 @@ import {
   ReplyAllIcon,
   ReplyIcon,
   SpamIcon,
+  SparklesIcon,
   StarIcon,
   TrashIcon,
 } from '../ui/icons';
+import { openAssistant, useAssistant } from '../state/assistant';
+import { emailContext } from '../ui/assistantContext';
+import { isNativeAndroid } from '../nativeAndroid';
 import { readerDate, senderName } from '../ui/format';
 import { recipientSummary } from '../ui/recipients';
 import { closePopout, isPopout, openPopout, usePopoutCapable } from '../ui/popout';
@@ -81,6 +85,7 @@ export function ReaderView({
   const online = useOnlineStatus();
   const { detail, loading, error } = useMessageDetail(id);
   const accounts = useAccounts();
+  const { termateUrl } = useAssistant();
   const { blockRemoteImages, conversationView, markReadSeconds, trustedImageDomains } = usePrefs();
   const [flagged, setFlagged] = useState(false);
   const [seen, setSeen] = useState(false);
@@ -329,6 +334,18 @@ export function ReaderView({
       icon: <CalendarIcon className="size-4" />,
       onClick: () => setAddToCalendar(true),
     },
+    // Hands this email to a Termate session as context (components/AssistantPanel.tsx). Not in
+    // the Android app yet: its WebView refuses the framed Termate login's third-party cookie
+    // until the shell allows it (as Nodecal's does), which takes an APK release.
+    ...(termateUrl && detail && !popout && !isNativeAndroid()
+      ? [
+          {
+            label: 'Ask Claude',
+            icon: <SparklesIcon className="size-4" />,
+            onClick: () => openAssistant(emailContext(detail, accounts ?? [])),
+          },
+        ]
+      : []),
     ...(isDraft || inRole('sent')
       ? []
       : [

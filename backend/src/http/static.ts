@@ -11,6 +11,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fastifyStatic from '@fastify/static';
 import type { FastifyInstance } from 'fastify';
+import { env } from '../env.js';
 
 // Compiled to backend/dist/http/static.js, so the sibling build dir is ../../public.
 const here = dirname(fileURLToPath(import.meta.url));
@@ -38,7 +39,7 @@ const defaultRoot = resolve(here, '../../public');
  * are silently clamped. The iframe's own stricter `<meta>` CSP still applies per-message
  * tracking-pixel consent. Remote fonts remain blocked in both policies.
  */
-export function buildAppShellCsp(html: string): string {
+export function buildAppShellCsp(html: string, frameOrigins: string[] = []): string {
   const hashes = new Set<string>();
   // Match inline <script>…</script> (no src=); hash the exact inner bytes the browser sees.
   const re = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi;
@@ -60,7 +61,9 @@ export function buildAppShellCsp(html: string): string {
     "media-src 'self' data: https: http:",
     "font-src 'self' data:",
     "connect-src 'self'",
-    "frame-src 'self'",
+    // Termate's embed page, for the reader's assistant panel. The email iframe can't use it:
+    // its own `default-src 'none'` meta CSP intersects with this one.
+    ["frame-src 'self'", ...frameOrigins].join(' '),
     "worker-src 'self'",
     "manifest-src 'self'",
     "object-src 'none'",
@@ -81,7 +84,10 @@ export async function staticSite(app: FastifyInstance): Promise<void> {
 
   // Derive the CSP once from the built shell. Prod-only by construction (this whole
   // module no-ops in dev, where Vite serves the app and needs inline/WS for HMR).
-  const appShellCsp = buildAppShellCsp(readFileSync(indexPath, 'utf8'));
+  const appShellCsp = buildAppShellCsp(
+    readFileSync(indexPath, 'utf8'),
+    env.termateUrl ? [env.termateUrl] : [],
+  );
 
   // Apply the app-shell CSP to HTML responses only (the shell + SPA fallback), never
   // to API JSON. fastifyStatic and reply.sendFile both set text/html for index.html.

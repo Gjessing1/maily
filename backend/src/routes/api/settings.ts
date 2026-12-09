@@ -25,6 +25,7 @@ export async function settingsRoutes(app: FastifyInstance): Promise<void> {
     async (): Promise<ServerConfigDto> => ({
       cacheWindowDays: env.cacheWindowDays,
       buildId: env.buildId,
+      termateUrl: env.termateUrl,
     }),
   );
 

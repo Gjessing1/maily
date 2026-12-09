@@ -14,6 +14,8 @@ import { showNotice, stageSend } from './state/undo';
 import { useConnectivity, useOnlineStatus } from './state/connectivity';
 import { SyncBar } from './components/SyncBar';
 import { UndoSnackbar } from './components/UndoSnackbar';
+import { AssistantPanel } from './components/AssistantPanel';
+import { loadAssistantConfig } from './state/assistant';
 import { Login } from './routes/Login';
 import { Home } from './routes/Home';
 import {
@@ -164,6 +166,13 @@ export function App() {
       document.removeEventListener('visibilitychange', onVisible);
       offReconnect();
     };
+  }, [authed]);
+
+  // Whether the reader offers "Ask Claude": the server names Termate's origin, or nothing.
+  // Popouts don't host the panel; the main window does.
+  useEffect(() => {
+    if (!authed || isPopout()) return;
+    void loadAssistantConfig();
   }, [authed]);
 
   // The hosted UI updates with the server; only notify when the native container
@@ -328,6 +337,7 @@ export function App() {
           </Routes>
         </Suspense>
       </div>
+      {!isPopout() && <AssistantPanel />}
       <UndoSnackbar />
     </div>
   );

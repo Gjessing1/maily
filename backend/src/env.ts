@@ -113,6 +113,24 @@ function vapidConfig(): { publicKey: string; privateKey: string; subject: string
  */
 const authDisabled = optional('MAILY_DISABLE_AUTH', 'false') === 'true';
 
+/**
+ * Origin of the Termate instance whose assistant panel the reader can open (e.g.
+ * https://termate.gjessing.io), or null to hide the panel. Only the origin is kept: it is
+ * framed at `<origin>/embed` and added to the app shell's `frame-src`, so a path or a
+ * malformed value must never widen the CSP.
+ */
+function termateOrigin(): string | null {
+  const raw = process.env.TERMATE_URL?.trim();
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
 export const env = {
   nodeEnv: optional('NODE_ENV', 'development'),
   port: Number(optional('PORT', '3000')),
@@ -197,6 +215,8 @@ export const env = {
    * embedded instead (still recorded, just not directly clickable from an external client).
    */
   publicUrl: optional('MAILY_PUBLIC_URL', '').replace(/\/+$/, ''),
+  /** Termate's origin for the reader's assistant panel; null hides it (see termateOrigin). */
+  termateUrl: termateOrigin(),
   vapid: vapidConfig,
   carddav: carddavConfig,
   caldav: caldavConfig,
